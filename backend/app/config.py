@@ -20,6 +20,8 @@ class Settings(BaseSettings):
     allowed_origin: str = "http://localhost:5173"
     embedding_model: str = "gemini-embedding-001"
     embedding_dim: int = 768
+    chunk_size: int = 800  # characters; the eval also runs 500 (ADR 0007)
+    chunk_overlap: int = 100  # use 50 together with chunk_size=500
 
 
 @lru_cache
