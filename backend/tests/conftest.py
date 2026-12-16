@@ -12,6 +12,7 @@ os.environ.setdefault(
 import psycopg
 import pytest
 from fastapi.testclient import TestClient
+from pgvector.psycopg import register_vector
 from psycopg import sql
 from psycopg.conninfo import make_conninfo
 
@@ -52,6 +53,7 @@ def test_db_url() -> Iterator[str]:
 def db(test_db_url: str) -> Iterator[psycopg.Connection]:
     """A connection to the test database with all tables emptied for this test."""
     with psycopg.connect(test_db_url, autocommit=True) as conn:
+        register_vector(conn)
         conn.execute("TRUNCATE documents, chunks, queries RESTART IDENTITY CASCADE")
         yield conn
 
