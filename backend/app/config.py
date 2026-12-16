@@ -2,7 +2,7 @@ from functools import lru_cache
 from pathlib import Path
 from typing import Literal, Self
 
-from pydantic import model_validator
+from pydantic import Field, model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 # backend/app/config.py -> parents[2] is the repo root, wherever Python is started from.
@@ -25,6 +25,8 @@ class Settings(BaseSettings):
     embedding_dim: int = 768
     chunk_size: int = 800  # characters; the eval also runs 500 (ADR 0007)
     chunk_overlap: int = 100  # use 50 together with chunk_size=500
+    retrieval_k: int = Field(default=5, ge=1)  # chunks passed to the prompt (ADR 0013)
+    retrieval_min_score: float | None = None  # drop weaker hits; None keeps all
 
     @model_validator(mode="after")
     def _require_key_for_gemini(self) -> Self:
