@@ -30,11 +30,16 @@ def chunk_document(
     filename: str, data: bytes, chunk_size: int, chunk_overlap: int
 ) -> list[Chunk]:
     """Split a document into chunks, one page at a time so no chunk crosses a page."""
+    return chunk_pages(extract_pages(filename, data), chunk_size, chunk_overlap)
+
+
+def chunk_pages(pages: list[str], chunk_size: int, chunk_overlap: int) -> list[Chunk]:
+    """Split already-extracted pages (lets callers keep the page count)."""
     splitter = RecursiveCharacterTextSplitter(
         chunk_size=chunk_size, chunk_overlap=chunk_overlap
     )
     chunks: list[Chunk] = []
-    for page_number, page_text in enumerate(extract_pages(filename, data), start=1):
+    for page_number, page_text in enumerate(pages, start=1):
         for text in splitter.split_text(page_text):
             chunks.append(Chunk(page=page_number, index=len(chunks), text=text))
     return chunks
