@@ -1,0 +1,117 @@
+import { describe, expect, it } from 'vitest'
+import type { Stats } from './api.ts'
+import { MISSING, formatPercent, formatScore, formatSeconds, statCards } from './stats.ts'
+
+const EMPTY: Stats = {
+  count: 0,
+  median_latency_ms: null,
+  avg_top_score: null,
+  thumbs_up_rate: null,
+}
+
+describe('formatSeconds', () => {
+  it('shows seconds with one decimal', () => {
+    expect(formatSeconds(2400)).toBe('2.4 s')
+    expect(formatSeconds(5500)).toBe('5.5 s')
+    expect(formatSeconds(12000)).toBe('12.0 s')
+  })
+
+  it('rounds to the nearest tenth', () => {
+    expect(formatSeconds(2449)).toBe('2.4 s')
+    expect(formatSeconds(2460)).toBe('2.5 s')
+  })
+
+  it('shows a very fast answer as "< 0.1 s", not "0.0 s"', () => {
+    expect(formatSeconds(0)).toBe('< 0.1 s')
+    expect(formatSeconds(15)).toBe('< 0.1 s')
+    expect(formatSeconds(49)).toBe('< 0.1 s')
+    expect(formatSeconds(50)).toBe('0.1 s')
+  })
+
+  it('shows a dash for no data', () => {
+    expect(formatSeconds(null)).toBe(MISSING)
+    expect(formatSeconds(Number.NaN)).toBe(MISSING)
+    expect(formatSeconds(Number.POSITIVE_INFINITY)).toBe(MISSING)
+  })
+})
+
+describe('formatPercent', () => {
+  it('rounds a rate to a whole percent', () => {
+    expect(formatPercent(0.86)).toBe('86%')
+    expect(formatPercent(0.8571)).toBe('86%')
+    expect(formatPercent(0.5)).toBe('50%')
+    expect(formatPercent(1)).toBe('100%')
+  })
+
+  it('keeps a real 0 as "0%" but shows no votes (null) as a dash', () => {
+    expect(formatPercent(0)).toBe('0%')
+    expect(formatPercent(null)).toBe(MISSING)
+    expect(formatPercent(Number.NaN)).toBe(MISSING)
+  })
+})
+
+describe('formatScore', () => {
+  it('shows two decimals', () => {
+    expect(formatScore(0.71)).toBe('0.71')
+    expect(formatScore(1)).toBe('1.00')
+    expect(formatScore(0.7149)).toBe('0.71')
+    expect(formatScore(0.0)).toBe('0.00')
+  })
+
+  it('shows a dash for no data', () => {
+    expect(formatScore(null)).toBe(MISSING)
+    expect(formatScore(Number.NaN)).toBe(MISSING)
+  })
+})
+
+describe('statCards', () => {
+  it('has the four cards in the wireframe order', () => {
+    expect(statCards(EMPTY).map((card) => card.label)).toEqual([
+      'Questions asked',
+      'Median response time',
+      'Thumbs-up rate',
+      'Average top match score',
+    ])
+  })
+
+  it('shows dashes with a reason on an empty database, never NaN or 0%', () => {
+    const cards = statCards(EMPTY)
+
+    expect(cards.map((card) => card.value)).toEqual(['0', MISSING, MISSING, MISSING])
+    expect(cards.map((card) => card.caption)).toEqual([
+      'no questions yet',
+      'no completed answers yet',
+      'no votes yet',
+      'no data',
+    ])
+    expect(cards.some((card) => /NaN/.test(card.value + card.caption))).toBe(false)
+  })
+
+  it('formats real numbers and says what is counted', () => {
+    const cards = statCards({
+      count: 128,
+      median_latency_ms: 2400,
+      thumbs_up_rate: 0.86,
+      avg_top_score: 0.71,
+    })
+
+    expect(cards.map((card) => card.value)).toEqual(['128', '2.4 s', '86%', '0.71'])
+    expect(cards[2].caption).toMatch(/rated answers/)
+    expect(cards[2].caption).toMatch(/Unrated answers are not counted/)
+    expect(cards[3].caption).toMatch(/“I don’t know” are not counted/)
+  })
+
+  it('shows "0%" when every rated answer got a thumbs-down', () => {
+    const cards = statCards({ ...EMPTY, count: 3, thumbs_up_rate: 0 })
+
+    expect(cards[2].value).toBe('0%')
+    expect(cards[2].caption).not.toBe('no votes yet')
+  })
+
+  it('shows no thumbs-up rate when questions exist but none was rated', () => {
+    const cards = statCards({ ...EMPTY, count: 5, median_latency_ms: 1000 })
+
+    expect(cards[0].value).toBe('5')
+    expect(cards[2]).toMatchObject({ value: MISSING, caption: 'no votes yet' })
+  })
+})
