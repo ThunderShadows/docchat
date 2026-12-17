@@ -29,7 +29,9 @@ class Settings(BaseSettings):
     chunk_size: int = 800  # characters; the eval also runs 500 (ADR 0007)
     chunk_overlap: int = 100  # use 50 together with chunk_size=500
     retrieval_k: int = Field(default=5, ge=1)  # chunks passed to the prompt (ADR 0013)
-    retrieval_min_score: float | None = None  # drop weaker hits; None keeps all
+    # Hits scoring below this are dropped; none left means "I don't know" and no
+    # model call. 0.55 was measured with Gemini embeddings (ADR 0017). None keeps all.
+    retrieval_min_score: float | None = 0.55
 
     # Chat providers (ADR 0014). Embeddings above stay on Gemini.
     llm: Literal["chain", "fake"] = "chain"

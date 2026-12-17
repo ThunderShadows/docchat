@@ -8,6 +8,7 @@ import pytest
 from fastapi.testclient import TestClient
 
 from app.ask import GENERIC_ERROR_MESSAGE, NO_ANSWER_MESSAGE, sse
+from app.config import get_settings
 from app.embeddings import EmbeddingRateLimitError, FakeEmbedder
 from app.ingestion import ingest_document
 from app.llm import (
@@ -115,7 +116,9 @@ def test_streams_sources_then_tokens_then_done(
     assert "".join(tokens) == "Cats sleep a lot [1]."
 
     sources = events[0][1]["sources"]
-    assert [s["id"] for s in sources] == [1, 2, 3, 4, 5]  # default k=5, rank order
+    # Only the exact match clears the default threshold; the four unrelated
+    # paragraphs (fake-vector score near 0) are dropped, so ids start at 1.
+    assert [s["id"] for s in sources] == [1]
     assert sources[0]["text"] == animals[0]
     assert sources[0]["filename"] == "animals.txt"
     assert sources[0]["page"] == 1
@@ -125,6 +128,9 @@ def test_streams_sources_then_tokens_then_done(
     assert user.startswith(f"Sources:\n[1] (animals.txt p.1) {animals[0]}")
     assert user.endswith(f"Question: {animals[0]}")
     assert "[1]" in system
+    # Dropped (weak) hits never reach the model.
+    assert not any(paragraph in user for paragraph in animals[1:])
+    assert len(llm.calls) == 1
 
 
 def test_done_event_matches_the_saved_query_row(
@@ -167,6 +173,52 @@ def test_no_hits_skips_the_model_and_answers_i_dont_know(
         None,
     )
     assert latency_ms is not None
+
+
+def test_only_weak_hits_take_the_i_dont_know_path_without_a_model_call(
+    client: TestClient, db: psycopg.Connection, use_llm, animals: list[str]
+) -> None:
+    llm = use_llm(FakeLlm())
+    question = "What is the capital of France?"  # unrelated to every paragraph
+
+    events = parse_sse(ask(client, question).text)
+
+    # The table is not empty: five chunks exist, all scored below the threshold.
+    assert db.execute("SELECT count(*) FROM chunks").fetchone()[0] == len(animals)
+    assert [name for name, _ in events] == ["sources", "token", "done"]
+    assert events[0][1] == {"sources": []}
+    assert events[1][1] == {"token": NO_ANSWER_MESSAGE}
+    assert events[2][1]["top_score"] is None
+    assert llm.calls == []  # no sources, so no model call
+    [(saved_question, answer, latency_ms, top_score)] = query_rows(db)
+    assert (saved_question, answer, top_score) == (question, NO_ANSWER_MESSAGE, None)
+    assert latency_ms is not None  # the row is still written
+
+
+@pytest.mark.parametrize(
+    "threshold, expected_sources",
+    [
+        ("-1", 5),  # below every score: all k hits are kept
+        ("0.99", 1),  # only the exact match (score 1.0) clears it
+        ("1.5", 0),  # nothing can clear it: even an exact match is dropped
+    ],
+)
+def test_the_threshold_comes_from_settings(
+    client: TestClient,
+    use_llm,
+    animals: list[str],
+    monkeypatch: pytest.MonkeyPatch,
+    threshold: str,
+    expected_sources: int,
+) -> None:
+    llm = use_llm(FakeLlm("ok"))
+    monkeypatch.setenv("RETRIEVAL_MIN_SCORE", threshold)
+    get_settings.cache_clear()
+
+    events = parse_sse(ask(client, animals[0]).text)
+
+    assert len(events[0][1]["sources"]) == expected_sources
+    assert len(llm.calls) == (1 if expected_sources else 0)
 
 
 def test_model_unavailable_before_streaming_is_a_503(
