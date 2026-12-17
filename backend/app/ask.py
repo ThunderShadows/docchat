@@ -1,0 +1,161 @@
+"""The ask flow: retrieve, prompt, stream the answer, record the query (ADR 0015)."""
+
+import json
+import logging
+import time
+from collections.abc import Iterator
+
+import psycopg
+
+from app.embeddings import Embedder
+from app.llm import Llm, LlmUnavailableError
+from app.prompts import build_prompt
+from app.retrieval import Hit, retrieve
+
+logger = logging.getLogger(__name__)
+
+NO_ANSWER_MESSAGE = "I don't know — that isn't covered in your documents."
+GENERIC_ERROR_MESSAGE = "Something went wrong while answering. Please try again."
+
+
+def sse(event: str, data: dict) -> str:
+    """One server-sent event. json.dumps escapes newlines, so `data:` is one line."""
+    return f"event: {event}\ndata: {json.dumps(data, ensure_ascii=False)}\n\n"
+
+
+def _sources_payload(hits: list[Hit]) -> dict:
+    return {
+        "sources": [
+            {
+                "id": number,  # the [n] used in the answer
+                "filename": hit.filename,
+                "page": hit.page,
+                "text": hit.text,
+                "score": round(hit.score, 4),
+            }
+            for number, hit in enumerate(hits, start=1)
+        ]
+    }
+
+
+class AskStream:
+    """A prepared answer. `events()` yields the SSE text and records the outcome."""
+
+    def __init__(
+        self,
+        conn: psycopg.Connection,
+        query_id: int,
+        started: float,
+        hits: list[Hit],
+        first: str | None,
+        rest: Iterator[str] | None,
+    ) -> None:
+        self._conn = conn
+        self._query_id = query_id
+        self._started = started
+        self._hits = hits
+        self._first = first
+        self._rest = rest
+        self._top_score = hits[0].score if hits else None
+
+    def _finish(self, parts: list[str]) -> int:
+        """Write the answer so far, the latency and the best score to the row."""
+        latency_ms = _elapsed_ms(self._started)
+        _update_row(
+            self._conn,
+            self._query_id,
+            "".join(parts) if parts else None,
+            latency_ms,
+            self._top_score,
+        )
+        return latency_ms
+
+    def _pieces(self) -> Iterator[str]:
+        if not self._hits:
+            yield NO_ANSWER_MESSAGE  # the model is not called without sources
+            return
+        if self._first is not None:
+            yield self._first
+        if self._rest is not None:
+            yield from self._rest
+
+    def events(self) -> Iterator[str]:
+        yield sse("sources", _sources_payload(self._hits))
+        parts: list[str] = []
+        try:
+            for piece in self._pieces():
+                parts.append(piece)
+                yield sse("token", {"token": piece})
+        except LlmUnavailableError as exc:
+            self._finish(parts)
+            yield sse("error", {"message": str(exc)})
+            return
+        except Exception:
+            logger.exception("ask stream failed (query %s)", self._query_id)
+            self._finish(parts)
+            yield sse("error", {"message": GENERIC_ERROR_MESSAGE})
+            return
+        latency_ms = self._finish(parts)
+        yield sse(
+            "done",
+            {
+                "query_id": self._query_id,
+                "latency_ms": latency_ms,
+                "top_score": None
+                if self._top_score is None
+                else round(self._top_score, 4),
+            },
+        )
+
+
+def _elapsed_ms(started: float) -> int:
+    return round((time.perf_counter() - started) * 1000)
+
+
+def _update_row(
+    conn: psycopg.Connection,
+    query_id: int,
+    answer: str | None,
+    latency_ms: int,
+    top_score: float | None,
+) -> None:
+    conn.execute(
+        "UPDATE queries SET answer = %s, latency_ms = %s, top_score = %s WHERE id = %s",
+        (answer, latency_ms, top_score, query_id),
+    )
+
+
+def start_ask(
+    conn: psycopg.Connection,
+    embedder: Embedder,
+    llm: Llm,
+    question: str,
+    k: int,
+    min_score: float | None,
+) -> AskStream:
+    """Do everything that can fail before the first byte is sent.
+
+    Raises `EmbeddingRateLimitError` (embedding the question) or
+    `LlmUnavailableError` (no model produced a first token); the caller turns
+    those into HTTP errors. Once this returns, failures become `error` events.
+    """
+    started = time.perf_counter()
+    hits = retrieve(conn, embedder, question, k=k, min_score=min_score)
+
+    # The row exists before streaming starts, so a dropped connection still leaves a trace.
+    row = conn.execute(
+        "INSERT INTO queries (question) VALUES (%s) RETURNING id", (question,)
+    ).fetchone()
+    query_id = row[0]
+
+    first: str | None = None
+    rest: Iterator[str] | None = None
+    if hits:
+        system, user = build_prompt(question, hits)
+        try:
+            rest = iter(llm.stream(system, user))
+            first = next(rest, None)  # surfaces "every provider failed" now
+        except LlmUnavailableError:
+            _update_row(conn, query_id, None, _elapsed_ms(started), hits[0].score)
+            raise
+    return AskStream(conn, query_id, started, hits, first, rest)
