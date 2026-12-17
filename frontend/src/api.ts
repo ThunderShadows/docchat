@@ -130,9 +130,9 @@ async function errorFrom(response: Response): Promise<ApiError> {
 async function apiFetch(
   path: string,
   init: RequestInit = {},
+  key: string = getApiKey(), // override: check a key before it is saved
 ): Promise<Response> {
   const headers = new Headers(init.headers)
-  const key = getApiKey()
   if (key) headers.set('X-API-Key', key)
 
   let flaggedSlow = false
@@ -191,6 +191,14 @@ export async function sendFeedback(
 
 export async function getStats(): Promise<Stats> {
   return (await apiFetch('/api/stats')).json()
+}
+
+/**
+ * Asks the server whether it accepts `key` (a cheap GET /api/stats) without
+ * saving it. Resolves when accepted; throws ApiError (401 = key not accepted).
+ */
+export async function checkApiKey(key: string): Promise<void> {
+  await apiFetch('/api/stats', {}, key.trim())
 }
 
 // ---- Ask (streamed) ----------------------------------------------------------
