@@ -1,14 +1,18 @@
-import { Link, NavLink, Outlet } from 'react-router'
+import { Link, NavLink, Outlet, useLocation } from 'react-router'
+import { getApiKey } from '../api.ts'
 import WakingBanner from './WakingBanner.tsx'
 
 const NAV_LINKS = [
-  { to: '/documents', label: 'Documents' },
   { to: '/chat', label: 'Chat' },
+  { to: '/documents', label: 'Documents' },
   { to: '/stats', label: 'Stats' },
 ]
 
 /** In-app screens: the app nav, the waking banner and a centred page column. */
 export default function AppLayout() {
+  useLocation() // re-render on navigation so the key indicator stays current
+  const hasKey = getApiKey() !== ''
+
   return (
     <>
       <header className="app-header">
@@ -23,6 +27,15 @@ export default function AppLayout() {
             </NavLink>
           ))}
         </nav>
+        {hasKey ? (
+          <span className="chip key-chip" title="An access key is stored in this browser">
+            Access key ✓
+          </span>
+        ) : (
+          <Link to="/" className="chip key-chip">
+            Add access key
+          </Link>
+        )}
       </header>
       <WakingBanner />
       <main className="page">
