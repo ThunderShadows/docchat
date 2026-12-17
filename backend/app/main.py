@@ -2,13 +2,21 @@ import logging
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
 from functools import lru_cache
-from typing import Annotated
+from typing import Annotated, Literal
 
 import psycopg
-from fastapi import APIRouter, Depends, FastAPI, HTTPException, Response, UploadFile
+from fastapi import (
+    APIRouter,
+    Depends,
+    FastAPI,
+    HTTPException,
+    Path,
+    Response,
+    UploadFile,
+)
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import StreamingResponse
-from pydantic import BaseModel, StringConstraints
+from pydantic import BaseModel, StringConstraints, field_validator
 
 from app.ask import start_ask
 from app.auth import require_api_key
@@ -17,6 +25,7 @@ from app.db import get_conn
 from app.embeddings import Embedder, EmbeddingRateLimitError, get_embedder
 from app.ingestion import InvalidDocumentError, ingest_document, list_documents
 from app.llm import Llm, LlmUnavailableError, get_llm
+from app.stats import get_stats, set_thumbs
 
 MAX_UPLOAD_BYTES = 10 * 1024 * 1024  # 10 MB keeps free-tier quota safe
 
@@ -62,6 +71,23 @@ def _chat_model() -> Llm:
 
 def llm_dependency() -> Llm:
     return _chat_model()
+
+
+MAX_BIGINT = 2**63 - 1  # queries.id is a bigint; larger ids cannot exist
+
+
+class FeedbackRequest(BaseModel):
+    thumbs: Literal[1, -1]
+
+    @field_validator("thumbs", mode="before")
+    @classmethod
+    def _only_real_integers(cls, value: object) -> object:
+        # In Python True == 1 and 1.0 == 1, so Literal alone would accept a JSON
+        # `true` or `1.0` as a thumbs-up. Only a plain integer is a vote.
+        if isinstance(value, bool | float):
+            # ValueError, not TypeError: pydantic only turns ValueError into a 422.
+            raise ValueError("thumbs must be the integer 1 or -1")  # noqa: TRY004
+        return value
 
 
 class AskRequest(BaseModel):
@@ -140,6 +166,23 @@ def ask(
         media_type="text/event-stream",
         headers={"Cache-Control": "no-cache", "X-Accel-Buffering": "no"},
     )
+
+
+@api.post("/queries/{query_id}/feedback")
+def post_feedback(
+    query_id: Annotated[int, Path(ge=1, le=MAX_BIGINT)],
+    body: FeedbackRequest,
+    conn: Conn,
+) -> dict:
+    """Rate an answer; the last vote wins (ADR 0018)."""
+    if not set_thumbs(conn, query_id, body.thumbs):
+        raise HTTPException(404, "Query not found.")
+    return {"id": query_id, "thumbs": body.thumbs}
+
+
+@api.get("/stats")
+def read_stats(conn: Conn) -> dict:
+    return get_stats(conn)
 
 
 # Must come after the routes above: include_router copies the routes at this point.
