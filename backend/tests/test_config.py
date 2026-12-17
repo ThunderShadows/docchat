@@ -31,11 +31,13 @@ def test_embedder_defaults_to_gemini_and_rejects_unknown_values(
 def test_retrieval_settings_default_and_can_be_overridden() -> None:
     default = make_settings(embedder="fake")
     assert default.retrieval_k == 5
-    assert default.retrieval_min_score is None
+    assert default.retrieval_min_score == 0.55  # measured, ADR 0017
 
     tuned = make_settings(embedder="fake", retrieval_k=8, retrieval_min_score=0.4)
     assert tuned.retrieval_k == 8
     assert tuned.retrieval_min_score == 0.4
+    off = make_settings(embedder="fake", retrieval_min_score=None)
+    assert off.retrieval_min_score is None  # None keeps every hit
 
 
 def test_retrieval_k_must_be_at_least_one() -> None:
