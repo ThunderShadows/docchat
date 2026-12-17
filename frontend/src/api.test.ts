@@ -4,6 +4,7 @@ import {
   KEY_STORAGE,
   WAKING_DELAY_MS,
   askStream,
+  checkApiKey,
   getApiKey,
   getStats,
   isWaking,
@@ -336,6 +337,27 @@ describe('askStream', () => {
     await askStream('What?', controller.signal).next()
 
     expect(lastCall().init.signal).toBe(controller.signal)
+  })
+})
+
+describe('checkApiKey', () => {
+  it('sends the typed key to /api/stats without saving it', async () => {
+    setApiKey('old-key')
+    fetchMock.mockResolvedValue(json(STATS))
+
+    await checkApiKey('  typed-key ')
+
+    const { url, headers } = lastCall()
+    expect(url).toBe(`${BASE}/api/stats`)
+    expect(headers.get('X-API-Key')).toBe('typed-key')
+    expect(getApiKey()).toBe('old-key') // saving is the caller's decision
+  })
+
+  it('rejects with a 401 ApiError when the key is not accepted', async () => {
+    fetchMock.mockResolvedValue(json({ detail: 'Missing or invalid API key.' }, 401))
+
+    expect(await failure(checkApiKey('wrong'))).toMatchObject({ status: 401 })
+    expect(getApiKey()).toBe('')
   })
 })
 
