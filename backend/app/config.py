@@ -20,7 +20,9 @@ class Settings(BaseSettings):
     embedder: Literal["gemini", "fake"] = "gemini"  # ADR 0008
     gemini_api_key: str = ""  # required only when embedder == "gemini"
     database_url: str
-    api_key: str = ""
+    api_key: str = ""  # required in X-API-Key on /api/* (ADR 0016); empty rejects all
+    # Local development ONLY: skips the key check. Never set this in production.
+    auth_disabled: bool = False
     allowed_origin: str = "http://localhost:5173"
     embedding_model: str = "gemini-embedding-001"
     embedding_dim: int = 768

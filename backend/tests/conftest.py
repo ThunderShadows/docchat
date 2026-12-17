@@ -6,6 +6,7 @@ from pathlib import Path
 # reads settings, and environment variables override the repo-root .env file.
 os.environ["EMBEDDER"] = "fake"
 os.environ["LLM"] = "fake"  # chat model too (ADR 0014)
+os.environ["ALLOWED_ORIGIN"] = "http://localhost:5173"  # CORS is set at import time
 os.environ.setdefault(
     "DATABASE_URL", "postgresql://docchat:docchat@localhost:5433/docchat"
 )
@@ -20,6 +21,7 @@ from psycopg.conninfo import make_conninfo
 from app.config import get_settings
 from app.main import app
 
+TEST_API_KEY = "test-api-key-not-a-secret"
 TEST_DB_NAME = "docchat_test"
 MIGRATION = Path(__file__).resolve().parents[1] / "migrations" / "001_init.sql"
 
@@ -60,12 +62,25 @@ def db(test_db_url: str) -> Iterator[psycopg.Connection]:
 
 
 @pytest.fixture
-def client(
+def anon_client(
     db: psycopg.Connection, test_db_url: str, monkeypatch: pytest.MonkeyPatch
 ) -> Iterator[TestClient]:
-    """API client whose real `get_conn` points at the test database."""
+    """API client on the test database that sends NO API key (auth on, key set).
+
+    Env vars beat the repo-root .env, so a developer's own API_KEY or
+    AUTH_DISABLED never changes what the tests see.
+    """
     monkeypatch.setenv("DATABASE_URL", test_db_url)
+    monkeypatch.setenv("API_KEY", TEST_API_KEY)
+    monkeypatch.setenv("AUTH_DISABLED", "false")
     get_settings.cache_clear()
     with TestClient(app) as test_client:
         yield test_client
     get_settings.cache_clear()
+
+
+@pytest.fixture
+def client(anon_client: TestClient) -> TestClient:
+    """The same client, sending the valid test key with every request."""
+    anon_client.headers["X-API-Key"] = TEST_API_KEY
+    return anon_client

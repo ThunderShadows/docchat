@@ -1,12 +1,17 @@
+import logging
+from collections.abc import AsyncIterator
+from contextlib import asynccontextmanager
 from functools import lru_cache
 from typing import Annotated
 
 import psycopg
-from fastapi import Depends, FastAPI, HTTPException, Response, UploadFile
+from fastapi import APIRouter, Depends, FastAPI, HTTPException, Response, UploadFile
+from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import StreamingResponse
 from pydantic import BaseModel, StringConstraints
 
 from app.ask import start_ask
+from app.auth import require_api_key
 from app.config import get_settings
 from app.db import get_conn
 from app.embeddings import Embedder, EmbeddingRateLimitError, get_embedder
@@ -15,7 +20,30 @@ from app.llm import Llm, LlmUnavailableError, get_llm
 
 MAX_UPLOAD_BYTES = 10 * 1024 * 1024  # 10 MB keeps free-tier quota safe
 
-app = FastAPI(title="DocChat API")
+logger = logging.getLogger(__name__)
+
+
+@asynccontextmanager
+async def lifespan(_: FastAPI) -> AsyncIterator[None]:
+    if get_settings().auth_disabled:
+        logger.warning("AUTH_DISABLED is true: the API key check is OFF (dev only)")
+    yield
+
+
+app = FastAPI(title="DocChat API", lifespan=lifespan)
+
+# CORS (ADR 0016): one origin, no cookies. Added as the only middleware so it is
+# outermost: even a 401 carries the CORS headers and the browser can read it.
+app.add_middleware(
+    CORSMiddleware,
+    allow_origins=[get_settings().allowed_origin.rstrip("/")],
+    allow_methods=["GET", "POST", "OPTIONS"],
+    allow_headers=["X-API-Key", "Content-Type"],
+    allow_credentials=False,
+)
+
+# Everything under /api needs the key. /health stays on `app`, outside it.
+api = APIRouter(prefix="/api", dependencies=[Depends(require_api_key)])
 
 # scope="request": FastAPI closes the connection after the response has been
 # sent. A streamed answer reads and writes the database while it streams, so
@@ -47,7 +75,7 @@ def health() -> dict[str, str]:
     return {"status": "ok"}
 
 
-@app.post("/api/documents", status_code=201)
+@api.post("/documents", status_code=201)
 def upload_document(
     file: UploadFile,
     response: Response,
@@ -81,12 +109,12 @@ def upload_document(
     }
 
 
-@app.get("/api/documents")
+@api.get("/documents")
 def get_documents(conn: Conn) -> list[dict]:
     return list_documents(conn)
 
 
-@app.post("/api/ask")
+@api.post("/ask")
 def ask(
     body: AskRequest,
     conn: Conn,
@@ -112,3 +140,7 @@ def ask(
         media_type="text/event-stream",
         headers={"Cache-Control": "no-cache", "X-Accel-Buffering": "no"},
     )
+
+
+# Must come after the routes above: include_router copies the routes at this point.
+app.include_router(api)
