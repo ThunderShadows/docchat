@@ -1,0 +1,5 @@
+# Evaluation-only dependencies (ADR 0024). Install into the backend virtualenv:
+#   backend/.venv/bin/python -m pip install -r eval/requirements.txt
+# They are deliberately not in backend/requirements.txt, so the deployed backend does not carry them.
+# Pinned exactly: the generated RFC 3339 PDF is byte-identical only for the same version.
+reportlab==5.1.3
