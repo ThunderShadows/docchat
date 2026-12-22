@@ -13,6 +13,7 @@ from collections.abc import Callable, Iterator
 from typing import Any, Protocol
 
 import httpx
+import httpx2
 from google import genai
 from google.genai import errors as genai_errors
 from google.genai import types as genai_types
@@ -136,9 +137,20 @@ class GeminiLlm:
 
     name = "gemini"
 
-    def __init__(self, api_key: str, model: str, client: Any = None) -> None:
+    def __init__(
+        self,
+        api_key: str,
+        model: str,
+        client: Any = None,
+        timeout_seconds: float = 30.0,
+    ) -> None:
         self._model = model
-        self._client = client or genai.Client(api_key=api_key)
+        # The SDK takes milliseconds. The timeout applies to each wait for the server (the
+        # first byte, and each gap between chunks), not to the whole answer.
+        self._client = client or genai.Client(
+            api_key=api_key,
+            http_options=genai_types.HttpOptions(timeout=int(timeout_seconds * 1000)),
+        )
 
     def stream(self, system: str, user: str) -> Iterator[str]:
         try:
@@ -157,7 +169,9 @@ class GeminiLlm:
                 status=exc.code,
                 retryable=_is_retryable(exc.code),
             ) from exc
-        except httpx.TransportError as exc:
+        except (httpx.TransportError, httpx2.TransportError) as exc:
+            # google-genai raises its network errors (timeouts, refused connections) from the
+            # `httpx2` package, which is not a subclass of httpx's classes: catch both.
             raise ProviderError(self.name, type(exc).__name__, retryable=True) from exc
 
 
@@ -242,6 +256,13 @@ def get_llm(settings: Settings) -> Llm:
             )
         elif name == "gemini" and settings.gemini_api_key:
             providers.append(
-                (name, GeminiLlm(settings.gemini_api_key, settings.gemini_chat_model))
+                (
+                    name,
+                    GeminiLlm(
+                        settings.gemini_api_key,
+                        settings.gemini_chat_model,
+                        timeout_seconds=settings.llm_timeout_seconds,
+                    ),
+                )
             )
     return FallbackLlm(providers, retry_delay=settings.llm_retry_delay_seconds)
