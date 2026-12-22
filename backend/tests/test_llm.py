@@ -1,9 +1,14 @@
 """LLM tests. Offline: mock HTTP transport, stub Gemini client, fake sleep."""
 
 import json
+import socket
+import threading
+import time
+from collections.abc import Iterator
 from types import SimpleNamespace
 
 import httpx
+import httpx2
 import pytest
 from google.genai.errors import ClientError
 
@@ -331,3 +336,102 @@ def test_get_llm_returns_the_fake_when_asked() -> None:
     )
 
     assert isinstance(get_llm(settings), FakeLlm)
+
+
+# --- Gemini chat timeout (ADR 0030) --------------------------------------------
+
+
+@pytest.mark.parametrize(
+    "error",
+    [
+        httpx2.ReadTimeout("slow"),  # what google-genai really raises
+        httpx2.ConnectError("refused"),
+        httpx.ReadTimeout("slow"),
+    ],
+    ids=["httpx2-timeout", "httpx2-connect", "httpx-timeout"],
+)
+def test_gemini_network_errors_from_either_httpx_are_retryable_provider_errors(
+    error: Exception,
+) -> None:
+    with pytest.raises(ProviderError) as caught:
+        list(gemini(StubModels(error=error)).stream("s", "u"))
+
+    assert caught.value.retryable is True
+    assert caught.value.status is None
+
+
+@pytest.fixture
+def silent_server(monkeypatch: pytest.MonkeyPatch) -> Iterator[None]:
+    """A local server that accepts connections and never answers (a stuck model).
+
+    The Gemini SDK reads its base URL from this variable, so no real request is made.
+    """
+    server = socket.socket()
+    server.bind(("127.0.0.1", 0))
+    server.listen(5)
+    held: list[socket.socket] = []
+
+    def accept() -> None:
+        while True:
+            try:
+                connection, _ = server.accept()
+            except OSError:
+                return
+            held.append(connection)
+
+    threading.Thread(target=accept, daemon=True).start()
+    monkeypatch.setenv(
+        "GOOGLE_GEMINI_BASE_URL", f"http://127.0.0.1:{server.getsockname()[1]}"
+    )
+    yield
+    server.close()
+    for connection in held:
+        connection.close()
+
+
+def test_the_real_gemini_client_gives_up_on_a_silent_server(
+    silent_server: None,
+) -> None:
+    llm = GeminiLlm("fake-key", "gemini-test", timeout_seconds=0.3)
+    started = time.perf_counter()
+
+    with pytest.raises(ProviderError) as caught:
+        list(llm.stream("s", "u"))
+
+    assert time.perf_counter() - started < 5
+    assert caught.value.retryable is True
+    assert caught.value.status is None
+    assert caught.value.provider == "gemini"
+
+
+def test_the_timeout_setting_reaches_the_client_and_the_chain_fails_fast(
+    silent_server: None,
+) -> None:
+    settings = Settings(
+        _env_file=None,
+        database_url="postgresql://unused",
+        gemini_api_key="fake-key",
+        llm="chain",
+        llm_chain="gemini",
+        llm_timeout_seconds=0.3,
+        llm_retry_delay_seconds=0,
+    )
+    started = time.perf_counter()
+
+    with pytest.raises(LlmUnavailableError) as caught:
+        list(get_llm(settings).stream("s", "u"))
+
+    assert time.perf_counter() - started < 5  # two timed-out tries, then the message
+    assert str(caught.value) == UNAVAILABLE_MESSAGE
+    assert caught.value.rate_limited is False
+
+
+def test_the_timeout_defaults_to_30_seconds_and_must_be_positive() -> None:
+    base = {
+        "_env_file": None,
+        "database_url": "postgresql://unused",
+        "gemini_api_key": "k",
+    }
+    assert Settings(**base).llm_timeout_seconds == 30.0
+    with pytest.raises(ValueError):
+        Settings(**base, llm_timeout_seconds=0)

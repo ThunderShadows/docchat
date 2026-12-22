@@ -45,6 +45,10 @@ class Settings(BaseSettings):
     grok_model: str = "grok-4.20-0309-non-reasoning"  # verify in the xAI console
     gemini_chat_model: str = "gemini-3.1-flash-lite"  # verify with the models list
     llm_retry_delay_seconds: float = Field(default=0.5, ge=0)
+    # How long the Gemini chat call waits for the server before the attempt counts as failed
+    # (then it is retried once, like a 503). Without it a slow model can hold a request for
+    # minutes (ADR 0030).
+    llm_timeout_seconds: float = Field(default=30.0, gt=0)
 
     @model_validator(mode="after")
     def _require_key_for_gemini(self) -> Self:
