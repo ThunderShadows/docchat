@@ -1,0 +1,94 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+# A new push to the same branch or pull request cancels the older run.
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  backend:
+    name: Backend (pgvector, migration, ruff, pytest)
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    services:
+      db:
+        # The same image as docker-compose.yml. The values below are throwaway CI defaults
+        # (the same as .env.example), not secrets.
+        image: pgvector/pgvector:0.8.7-pg18
+        env:
+          POSTGRES_USER: docchat
+          POSTGRES_PASSWORD: docchat
+          POSTGRES_DB: docchat
+        ports:
+          - "5433:5432"
+        options: >-
+          --health-cmd "pg_isready -U docchat -d docchat"
+          --health-interval 5s
+          --health-timeout 3s
+          --health-retries 10
+    env:
+      # Port 5433 matches the default the tests use locally. The tests never call the
+      # network: they use the fake embedder and fake model, so no API key is needed.
+      DATABASE_URL: postgresql://docchat:docchat@localhost:5433/docchat
+    defaults:
+      run:
+        working-directory: backend
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.13"
+          cache: pip
+          cache-dependency-path: backend/requirements*.txt
+
+      - name: Install dependencies
+        run: python -m pip install -r requirements-dev.txt
+
+      - name: Apply the migration to the empty database
+        run: psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f migrations/001_init.sql
+
+      - name: Lint
+        run: ruff check .
+
+      - name: Check formatting
+        run: ruff format --check .
+
+      - name: Test
+        run: python -m pytest
+
+  frontend:
+    name: Frontend (lint, vitest, build)
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    defaults:
+      run:
+        working-directory: frontend
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Lint
+        run: npm run lint
+
+      - name: Test
+        run: npm test
+
+      - name: Build
+        run: npm run build
