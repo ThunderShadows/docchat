@@ -1,0 +1,1204 @@
+{
+  "run_id": "20261222T081027Z-chunk500",
+  "label": "chunk500",
+  "started_at": "2026-12-22T08:10:27Z",
+  "finished_at": "2026-12-22T08:21:11Z",
+  "complete": true,
+  "stopped": null,
+  "settings": {
+    "chunk_size": 500,
+    "chunk_overlap": 50,
+    "retrieval_k": 5,
+    "retrieval_min_score": 0.55,
+    "embedding_model": "gemini-embedding-001",
+    "embedding_dim": 768,
+    "answer_model": "gemini-3.1-flash-lite",
+    "answer_temperature": "provider default (not set)",
+    "judge_model": "gemini-3.1-flash-lite",
+    "judge_temperature": 0,
+    "database": "docchat_eval on localhost:5433",
+    "question_timeout_seconds": 120,
+    "ingest_timeout_seconds": 900,
+    "retry_extra_attempts": 2,
+    "retry_wait_seconds": 15,
+    "score_note": "raw cosine similarity (1 - distance); 'kept' = at or above the minimum score"
+  },
+  "dataset": {
+    "file": "golden.jsonl",
+    "questions": 20,
+    "sha256": "1622edf8be01fe638e6794a834b67fb77940b8143730504307b493d3815b3467",
+    "documents": [
+      {
+        "name": "pep-0008.txt",
+        "sha256": "6028935c6cb2c674d5f4d512c7ba6ce2923713b1c47ce1a78adc690db817fc5d",
+        "chunks": 131
+      },
+      {
+        "name": "rfc3339.pdf",
+        "sha256": "c54aaadd10c8591729a5f8a4ed20c3710a5dccd6b487cc960373e26b502fc9c0",
+        "chunks": 84
+      }
+    ]
+  },
+  "calls": {
+    "query_embeddings": 20,
+    "answers": 20,
+    "judge": 26
+  },
+  "metrics": {
+    "questions": 20,
+    "hits": 20,
+    "hit_rate_at_5": 1.0,
+    "evidence_found": 20,
+    "must_include_ok": 19,
+    "must_include_rate": 0.95,
+    "faithful_yes": 20,
+    "faithful_no": 0,
+    "unparsed": 0,
+    "idk": 0,
+    "errors": 0,
+    "faithfulness": 1.0
+  },
+  "questions": [
+    {
+      "id": 1,
+      "q": "What is the maximum line length PEP 8 sets for code?",
+      "retrieved": [
+        {
+          "document": "pep-0008.txt",
+          "page": 1,
+          "score": 0.730712,
+          "kept": true,
+          "snippet": "Some teams strongly prefer a longer line length.  For code maintained\nexclusively or primarily by a team that can reach agreement on this\nissue, it is okay to increase the line length limit up to 99 c"
+        },
+        {
+          "document": "pep-0008.txt",
+          "page": 1,
+          "score": 0.715782,
+          "kept": true,
+          "snippet": "The default wrapping in most tools disrupts the visual structure of the\ncode, making it more difficult to understand. The limits are chosen to\navoid wrapping in editors with the window width set to 80"
+        },
+        {
+          "document": "pep-0008.txt",
+          "page": 1,
+          "score": 0.707122,
+          "kept": true,
+          "snippet": "Tabs or Spaces?\n---------------\n\nSpaces are the preferred indentation method.\n\nTabs should be used solely to remain consistent with code that is\nalready indented with tabs.\n\nPython disallows mixing ta"
+        },
+        {
+          "document": "pep-0008.txt",
+          "page": 1,
+          "score": 0.670224,
+          "kept": true,
+          "snippet": "PEP: 8\nTitle: Style Guide for Python Code\nAuthor: Guido van Rossum <guido@python.org>,\n        Barry Warsaw <barry@python.org>,\n        Alyssa Coghlan <ncoghlan@gmail.com>\nStatus: Active\nType: Process"
+        },
+        {
+          "document": "pep-0008.txt",
+          "page": 1,
+          "score": 0.663625,
+          "kept": true,
+          "snippet": "Limiting the required editor window width makes it possible to have\nseveral files open side by side, and works well when using code\nreview tools that present the two versions in adjacent columns."
+        }
+      ],
+      "context": "[1] (pep-0008.txt p.1) Some teams strongly prefer a longer line length.  For code maintained\nexclusively or primarily by a team that can reach agreement on this\nissue, it is okay to increase the line length limit up to 99 characters,\nprovided that comments and docstrings are still wrapped at 72\ncharacters.\n\nThe Python standard library is conservative and requires limiting\nlines to 79 characters (and docstrings/comments to 72).\n\n[2] (pep-0008.txt p.1) The default wrapping in most tools disrupts the visual structure of the\ncode, making it more difficult to understand. The limits are chosen to\navoid wrapping in editors with the window width set to 80, even\nif the tool places a marker glyph in the final column when wrapping\nlines. Some web based tools may not offer dynamic line wrapping at all.\n\n[3] (pep-0008.txt p.1) Tabs or Spaces?\n---------------\n\nSpaces are the preferred indentation method.\n\nTabs should be used solely to remain consistent with code that is\nalready indented with tabs.\n\nPython disallows mixing tabs and spaces for indentation.\n\n\nMaximum Line Length\n-------------------\n\nLimit all lines to a maximum of 79 characters.\n\nFor flowing long blocks of text with fewer structural restrictions\n(docstrings or comments), the line length should be limited to 72\ncharacters.\n\n[4] (pep-0008.txt p.1) PEP: 8\nTitle: Style Guide for Python Code\nAuthor: Guido van Rossum <guido@python.org>,\n        Barry Warsaw <barry@python.org>,\n        Alyssa Coghlan <ncoghlan@gmail.com>\nStatus: Active\nType: Process\nCreated: 05-Jul-2001\nPost-History: 05-Jul-2001, 01-Aug-2013\n\n\nIntroduction\n============\n\n[5] (pep-0008.txt p.1) Limiting the required editor window width makes it possible to have\nseveral files open side by side, and works well when using code\nreview tools that present the two versions in adjacent columns.",
+      "expected_doc": "pep-0008.txt",
+      "expected_page": null,
+      "answer": "PEP 8 sets a maximum line length of 79 characters for code [1], [3]. However, for code maintained by teams that agree to do so, the limit may be increased up to 99 characters [1].",
+      "judge_raw": "yes",
+      "hit": true,
+      "evidence_found": true,
+      "must_include_ok": true,
+      "idk": false,
+      "faithful": "yes",
+      "error": null,
+      "attempts": {
+        "answer": 1,
+        "judge": 2
+      },
+      "latency_ms": 9216
+    },
+    {
+      "id": 2,
+      "q": "What shorter line-length limit applies to docstrings and comments?",
+      "retrieved": [
+        {
+          "document": "pep-0008.txt",
+          "page": 1,
+          "score": 0.764353,
+          "kept": true,
+          "snippet": "Some teams strongly prefer a longer line length.  For code maintained\nexclusively or primarily by a team that can reach agreement on this\nissue, it is okay to increase the line length limit up to 99 c"
+        },
+        {
+          "document": "pep-0008.txt",
+          "page": 1,
+          "score": 0.705376,
+          "kept": true,
+          "snippet": "The default wrapping in most tools disrupts the visual structure of the\ncode, making it more difficult to understand. The limits are chosen to\navoid wrapping in editors with the window width set to 80"
+        },
+        {
+          "document": "pep-0008.txt",
+          "page": 1,
+          "score": 0.699385,
+          "kept": true,
+          "snippet": "Tabs or Spaces?\n---------------\n\nSpaces are the preferred indentation method.\n\nTabs should be used solely to remain consistent with code that is\nalready indented with tabs.\n\nPython disallows mixing ta"
+        },
+        {
+          "document": "pep-0008.txt",
+          "page": 1,
+          "score": 0.690351,
+          "kept": true,
+          "snippet": "- :pep:`257` describes good docstring conventions.  Note that most\n  importantly, the ``\"\"\"`` that ends a multiline docstring should be\n  on a line by itself:\n\n  .. code-block::\n     :class: good\n\n\n  "
+        },
+        {
+          "document": "pep-0008.txt",
+          "page": 1,
+          "score": 0.689135,
+          "kept": true,
+          "snippet": ".. code-block::\n   :class: good\n\n   x = x + 1                 # Compensate for border\n\nDocumentation Strings\n---------------------\n\nConventions for writing good documentation strings\n(a.k.a. \"docstrin"
+        }
+      ],
+      "context": "[1] (pep-0008.txt p.1) Some teams strongly prefer a longer line length.  For code maintained\nexclusively or primarily by a team that can reach agreement on this\nissue, it is okay to increase the line length limit up to 99 characters,\nprovided that comments and docstrings are still wrapped at 72\ncharacters.\n\nThe Python standard library is conservative and requires limiting\nlines to 79 characters (and docstrings/comments to 72).\n\n[2] (pep-0008.txt p.1) The default wrapping in most tools disrupts the visual structure of the\ncode, making it more difficult to understand. The limits are chosen to\navoid wrapping in editors with the window width set to 80, even\nif the tool places a marker glyph in the final column when wrapping\nlines. Some web based tools may not offer dynamic line wrapping at all.\n\n[3] (pep-0008.txt p.1) Tabs or Spaces?\n---------------\n\nSpaces are the preferred indentation method.\n\nTabs should be used solely to remain consistent with code that is\nalready indented with tabs.\n\nPython disallows mixing tabs and spaces for indentation.\n\n\nMaximum Line Length\n-------------------\n\nLimit all lines to a maximum of 79 characters.\n\nFor flowing long blocks of text with fewer structural restrictions\n(docstrings or comments), the line length should be limited to 72\ncharacters.\n\n[4] (pep-0008.txt p.1) - :pep:`257` describes good docstring conventions.  Note that most\n  importantly, the ``\"\"\"`` that ends a multiline docstring should be\n  on a line by itself:\n\n  .. code-block::\n     :class: good\n\n\n     \"\"\"Return a foobang\n\n     Optional plotz says to frobnicate the bizbaz first.\n     \"\"\"\n\n- For one liner docstrings, please keep the closing ``\"\"\"`` on\n  the same line:\n\n  .. code-block::\n     :class: good\n\n     \"\"\"Return an ex-parrot.\"\"\"\n\n\nNaming Conventions\n==================\n\n[5] (pep-0008.txt p.1) .. code-block::\n   :class: good\n\n   x = x + 1                 # Compensate for border\n\nDocumentation Strings\n---------------------\n\nConventions for writing good documentation strings\n(a.k.a. \"docstrings\") are immortalized in :pep:`257`.\n\n- Write docstrings for all public modules, functions, classes, and\n  methods.  Docstrings are not necessary for non-public methods, but\n  you should have a comment that describes what the method does.  This\n  comment should appear after the ``def`` line.",
+      "expected_doc": "pep-0008.txt",
+      "expected_page": null,
+      "answer": "The line-length limit for docstrings and comments is 72 characters [1], [3].",
+      "judge_raw": "yes",
+      "hit": true,
+      "evidence_found": true,
+      "must_include_ok": true,
+      "idk": false,
+      "faithful": "yes",
+      "error": null,
+      "attempts": {
+        "answer": 1,
+        "judge": 1
+      },
+      "latency_ms": 559
+    },
+    {
+      "id": 3,
+      "q": "How many spaces should each indentation level use?",
+      "retrieved": [
+        {
+          "document": "pep-0008.txt",
+          "page": 1,
+          "score": 0.741017,
+          "kept": true,
+          "snippet": "Tabs or Spaces?\n---------------\n\nSpaces are the preferred indentation method.\n\nTabs should be used solely to remain consistent with code that is\nalready indented with tabs.\n\nPython disallows mixing ta"
+        },
+        {
+          "document": "pep-0008.txt",
+          "page": 1,
+          "score": 0.732425,
+          "kept": true,
+          "snippet": "Use 4 spaces per indentation level.\n\nContinuation lines should align wrapped elements either vertically\nusing Python's implicit line joining inside parentheses, brackets and\nbraces, or using a *hangin"
+        },
+        {
+          "document": "pep-0008.txt",
+          "page": 1,
+          "score": 0.68542,
+          "kept": true,
+          "snippet": "4. When the code needs to remain compatible with older versions of\n   Python that don't support the feature recommended by the style guide.\n\n\nCode Lay-out\n============\n\nIndentation\n-----------\n\nUse 4 "
+        },
+        {
+          "document": "pep-0008.txt",
+          "page": 1,
+          "score": 0.670624,
+          "kept": true,
+          "snippet": "Limiting the required editor window width makes it possible to have\nseveral files open side by side, and works well when using code\nreview tools that present the two versions in adjacent columns."
+        },
+        {
+          "document": "pep-0008.txt",
+          "page": 1,
+          "score": 0.669377,
+          "kept": true,
+          "snippet": "which would also naturally be indented to 4 spaces.  This PEP takes no\nexplicit position on how (or whether) to further visually distinguish such\nconditional lines from the nested suite inside the ``i"
+        }
+      ],
+      "context": "[1] (pep-0008.txt p.1) Tabs or Spaces?\n---------------\n\nSpaces are the preferred indentation method.\n\nTabs should be used solely to remain consistent with code that is\nalready indented with tabs.\n\nPython disallows mixing tabs and spaces for indentation.\n\n\nMaximum Line Length\n-------------------\n\nLimit all lines to a maximum of 79 characters.\n\nFor flowing long blocks of text with fewer structural restrictions\n(docstrings or comments), the line length should be limited to 72\ncharacters.\n\n[2] (pep-0008.txt p.1) Use 4 spaces per indentation level.\n\nContinuation lines should align wrapped elements either vertically\nusing Python's implicit line joining inside parentheses, brackets and\nbraces, or using a *hanging indent* [#fn-hi]_.  When using a hanging\nindent the following should be considered; there should be no\narguments on the first line and further indentation should be used to\nclearly distinguish itself as a continuation line:\n\n.. code-block::\n   :class: good\n\n   # Correct:\n\n[3] (pep-0008.txt p.1) 4. When the code needs to remain compatible with older versions of\n   Python that don't support the feature recommended by the style guide.\n\n\nCode Lay-out\n============\n\nIndentation\n-----------\n\nUse 4 spaces per indentation level.\n\n[4] (pep-0008.txt p.1) Limiting the required editor window width makes it possible to have\nseveral files open side by side, and works well when using code\nreview tools that present the two versions in adjacent columns.\n\n[5] (pep-0008.txt p.1) which would also naturally be indented to 4 spaces.  This PEP takes no\nexplicit position on how (or whether) to further visually distinguish such\nconditional lines from the nested suite inside the ``if``-statement.\nAcceptable options in this situation include, but are not limited to:",
+      "expected_doc": "pep-0008.txt",
+      "expected_page": null,
+      "answer": "Each indentation level should use 4 spaces [2], [3].",
+      "judge_raw": "yes",
+      "hit": true,
+      "evidence_found": true,
+      "must_include_ok": true,
+      "idk": false,
+      "faithful": "yes",
+      "error": null,
+      "attempts": {
+        "answer": 1,
+        "judge": 1
+      },
+      "latency_ms": 10117
+    },
+    {
+      "id": 4,
+      "q": "When is it acceptable to use tabs for indentation?",
+      "retrieved": [
+        {
+          "document": "pep-0008.txt",
+          "page": 1,
+          "score": 0.722134,
+          "kept": true,
+          "snippet": "Tabs or Spaces?\n---------------\n\nSpaces are the preferred indentation method.\n\nTabs should be used solely to remain consistent with code that is\nalready indented with tabs.\n\nPython disallows mixing ta"
+        },
+        {
+          "document": "pep-0008.txt",
+          "page": 1,
+          "score": 0.67997,
+          "kept": true,
+          "snippet": "Use 4 spaces per indentation level.\n\nContinuation lines should align wrapped elements either vertically\nusing Python's implicit line joining inside parentheses, brackets and\nbraces, or using a *hangin"
+        },
+        {
+          "document": "pep-0008.txt",
+          "page": 1,
+          "score": 0.668056,
+          "kept": true,
+          "snippet": "4. When the code needs to remain compatible with older versions of\n   Python that don't support the feature recommended by the style guide.\n\n\nCode Lay-out\n============\n\nIndentation\n-----------\n\nUse 4 "
+        },
+        {
+          "document": "pep-0008.txt",
+          "page": 1,
+          "score": 0.660782,
+          "kept": true,
+          "snippet": "Other Recommendations\n---------------------\n\n- Avoid trailing whitespace anywhere.  Because it's usually invisible,\n  it can be confusing: e.g. a backslash followed by a space and a\n  newline does not"
+        },
+        {
+          "document": "pep-0008.txt",
+          "page": 1,
+          "score": 0.658766,
+          "kept": true,
+          "snippet": ".. rubric:: Footnotes\n\n.. [#fn-hi] *Hanging indentation* is a type-setting style where all\n   the lines in a paragraph are indented except the first line.  In\n   the context of Python, the term is use"
+        }
+      ],
+      "context": "[1] (pep-0008.txt p.1) Tabs or Spaces?\n---------------\n\nSpaces are the preferred indentation method.\n\nTabs should be used solely to remain consistent with code that is\nalready indented with tabs.\n\nPython disallows mixing tabs and spaces for indentation.\n\n\nMaximum Line Length\n-------------------\n\nLimit all lines to a maximum of 79 characters.\n\nFor flowing long blocks of text with fewer structural restrictions\n(docstrings or comments), the line length should be limited to 72\ncharacters.\n\n[2] (pep-0008.txt p.1) Use 4 spaces per indentation level.\n\nContinuation lines should align wrapped elements either vertically\nusing Python's implicit line joining inside parentheses, brackets and\nbraces, or using a *hanging indent* [#fn-hi]_.  When using a hanging\nindent the following should be considered; there should be no\narguments on the first line and further indentation should be used to\nclearly distinguish itself as a continuation line:\n\n.. code-block::\n   :class: good\n\n   # Correct:\n\n[3] (pep-0008.txt p.1) 4. When the code needs to remain compatible with older versions of\n   Python that don't support the feature recommended by the style guide.\n\n\nCode Lay-out\n============\n\nIndentation\n-----------\n\nUse 4 spaces per indentation level.\n\n[4] (pep-0008.txt p.1) Other Recommendations\n---------------------\n\n- Avoid trailing whitespace anywhere.  Because it's usually invisible,\n  it can be confusing: e.g. a backslash followed by a space and a\n  newline does not count as a line continuation marker.  Some editors\n  don't preserve it and many projects (like CPython itself) have\n  pre-commit hooks that reject it.\n\n[5] (pep-0008.txt p.1) .. rubric:: Footnotes\n\n.. [#fn-hi] *Hanging indentation* is a type-setting style where all\n   the lines in a paragraph are indented except the first line.  In\n   the context of Python, the term is used to describe a style where\n   the opening parenthesis of a parenthesized statement is the last\n   non-whitespace character of the line, with subsequent lines being\n   indented until the closing parenthesis.\n\n\nReferences\n==========",
+      "expected_doc": "pep-0008.txt",
+      "expected_page": null,
+      "answer": "Tabs should be used solely to remain consistent with code that is already indented with tabs [1].",
+      "judge_raw": "yes",
+      "hit": true,
+      "evidence_found": true,
+      "must_include_ok": true,
+      "idk": false,
+      "faithful": "yes",
+      "error": null,
+      "attempts": {
+        "answer": 1,
+        "judge": 1
+      },
+      "latency_ms": 5429
+    },
+    {
+      "id": 5,
+      "q": "How many blank lines should surround top-level function and class definitions?",
+      "retrieved": [
+        {
+          "document": "pep-0008.txt",
+          "page": 1,
+          "score": 0.820937,
+          "kept": true,
+          "snippet": "Blank Lines\n-----------\n\nSurround top-level function and class definitions with two blank\nlines.\n\nMethod definitions inside a class are surrounded by a single blank\nline.\n\nExtra blank lines may be use"
+        },
+        {
+          "document": "pep-0008.txt",
+          "page": 1,
+          "score": 0.694423,
+          "kept": true,
+          "snippet": "- Immediately before the open parenthesis that starts the argument\n  list of a function call:\n\n  .. code-block::\n     :class: good\n\n     # Correct:\n     spam(1)\n\n  .. code-block::\n     :class: bad\n\n  "
+        },
+        {
+          "document": "pep-0008.txt",
+          "page": 1,
+          "score": 0.686833,
+          "kept": true,
+          "snippet": ".. code-block::\n     :class: good\n\n     # Correct:\n     foo = (0,)\n\n  .. code-block::\n     :class: bad\n\n     # Wrong:\n     bar = (0, )\n\n- Immediately before a comma, semicolon, or colon:\n\n  .. code-bl"
+        },
+        {
+          "document": "pep-0008.txt",
+          "page": 1,
+          "score": 0.68425,
+          "kept": true,
+          "snippet": "- Imports are always put at the top of the file, just after any module\n  comments and docstrings, and before module globals and constants.\n\n  Imports should be grouped in the following order:\n\n  1. St"
+        },
+        {
+          "document": "pep-0008.txt",
+          "page": 1,
+          "score": 0.683048,
+          "kept": true,
+          "snippet": "Other Recommendations\n---------------------\n\n- Avoid trailing whitespace anywhere.  Because it's usually invisible,\n  it can be confusing: e.g. a backslash followed by a space and a\n  newline does not"
+        }
+      ],
+      "context": "[1] (pep-0008.txt p.1) Blank Lines\n-----------\n\nSurround top-level function and class definitions with two blank\nlines.\n\nMethod definitions inside a class are surrounded by a single blank\nline.\n\nExtra blank lines may be used (sparingly) to separate groups of\nrelated functions.  Blank lines may be omitted between a bunch of\nrelated one-liners (e.g. a set of dummy implementations).\n\nUse blank lines in functions, sparingly, to indicate logical sections.\n\n[2] (pep-0008.txt p.1) - Immediately before the open parenthesis that starts the argument\n  list of a function call:\n\n  .. code-block::\n     :class: good\n\n     # Correct:\n     spam(1)\n\n  .. code-block::\n     :class: bad\n\n     # Wrong:\n     spam (1)\n\n- Immediately before the open parenthesis that starts an indexing or\n  slicing:\n\n  .. code-block::\n     :class: good\n\n     # Correct:\n     dct['key'] = lst[index]\n\n  .. code-block::\n     :class: bad\n\n     # Wrong:\n     dct ['key'] = lst [index]\n\n[3] (pep-0008.txt p.1) .. code-block::\n     :class: good\n\n     # Correct:\n     foo = (0,)\n\n  .. code-block::\n     :class: bad\n\n     # Wrong:\n     bar = (0, )\n\n- Immediately before a comma, semicolon, or colon:\n\n  .. code-block::\n     :class: good\n\n     # Correct:\n     if x == 4: print(x, y); x, y = y, x\n\n\n  .. code-block::\n     :class: bad\n\n     # Wrong:\n     if x == 4 : print(x , y) ; x , y = y , x\n\n[4] (pep-0008.txt p.1) - Imports are always put at the top of the file, just after any module\n  comments and docstrings, and before module globals and constants.\n\n  Imports should be grouped in the following order:\n\n  1. Standard library imports.\n  2. Related third party imports.\n  3. Local application/library specific imports.\n\n  You should put a blank line between each group of imports.\n\n[5] (pep-0008.txt p.1) Other Recommendations\n---------------------\n\n- Avoid trailing whitespace anywhere.  Because it's usually invisible,\n  it can be confusing: e.g. a backslash followed by a space and a\n  newline does not count as a line continuation marker.  Some editors\n  don't preserve it and many projects (like CPython itself) have\n  pre-commit hooks that reject it.",
+      "expected_doc": "pep-0008.txt",
+      "expected_page": null,
+      "answer": "Top-level function and class definitions should be surrounded with two blank lines [1].",
+      "judge_raw": "yes",
+      "hit": true,
+      "evidence_found": true,
+      "must_include_ok": true,
+      "idk": false,
+      "faithful": "yes",
+      "error": null,
+      "attempts": {
+        "answer": 1,
+        "judge": 1
+      },
+      "latency_ms": 5324
+    },
+    {
+      "id": 6,
+      "q": "Which naming convention should class names normally use?",
+      "retrieved": [
+        {
+          "document": "pep-0008.txt",
+          "page": 1,
+          "score": 0.715265,
+          "kept": true,
+          "snippet": "Naming Conventions\n==================\n\nThe naming conventions of Python's library are a bit of a mess, so\nwe'll never get this completely consistent -- nevertheless, here are\nthe currently recommended"
+        },
+        {
+          "document": "pep-0008.txt",
+          "page": 1,
+          "score": 0.710026,
+          "kept": true,
+          "snippet": "When an extension module written in C or C++ has an accompanying\nPython module that provides a higher level (e.g. more object oriented)\ninterface, the C/C++ module has a leading underscore\n(e.g. ``_so"
+        },
+        {
+          "document": "pep-0008.txt",
+          "page": 1,
+          "score": 0.707747,
+          "kept": true,
+          "snippet": "Note that there is a separate convention for builtin names: most builtin\nnames are single words (or two words run together), with the CapWords\nconvention used only for exception names and builtin cons"
+        },
+        {
+          "document": "pep-0008.txt",
+          "page": 1,
+          "score": 0.704763,
+          "kept": true,
+          "snippet": "Overriding Principle\n--------------------\n\nNames that are visible to the user as public parts of the API should\nfollow conventions that reflect usage rather than implementation.\n\nDescriptive: Naming S"
+        },
+        {
+          "document": "pep-0008.txt",
+          "page": 1,
+          "score": 0.702158,
+          "kept": true,
+          "snippet": "Note: When using acronyms in CapWords, capitalize all the\n  letters of the acronym.  Thus HTTPServerError is better than\n  HttpServerError.\n- ``mixedCase`` (differs from CapitalizedWords by initial lo"
+        }
+      ],
+      "context": "[1] (pep-0008.txt p.1) Naming Conventions\n==================\n\nThe naming conventions of Python's library are a bit of a mess, so\nwe'll never get this completely consistent -- nevertheless, here are\nthe currently recommended naming standards.  New modules and packages\n(including third party frameworks) should be written to these\nstandards, but where an existing library has a different style,\ninternal consistency is preferred.\n\nOverriding Principle\n--------------------\n\n[2] (pep-0008.txt p.1) When an extension module written in C or C++ has an accompanying\nPython module that provides a higher level (e.g. more object oriented)\ninterface, the C/C++ module has a leading underscore\n(e.g. ``_socket``).\n\nClass Names\n~~~~~~~~~~~\n\nClass names should normally use the CapWords convention.\n\nThe naming convention for functions may be used instead in cases where\nthe interface is documented and used primarily as a callable.\n\n[3] (pep-0008.txt p.1) Note that there is a separate convention for builtin names: most builtin\nnames are single words (or two words run together), with the CapWords\nconvention used only for exception names and builtin constants.\n\nType Variable Names\n~~~~~~~~~~~~~~~~~~~\n\n[4] (pep-0008.txt p.1) Overriding Principle\n--------------------\n\nNames that are visible to the user as public parts of the API should\nfollow conventions that reflect usage rather than implementation.\n\nDescriptive: Naming Styles\n--------------------------\n\nThere are a lot of different naming styles.  It helps to be able to\nrecognize what naming style is being used, independently from what\nthey are used for.\n\nThe following naming styles are commonly distinguished:\n\n[5] (pep-0008.txt p.1) Note: When using acronyms in CapWords, capitalize all the\n  letters of the acronym.  Thus HTTPServerError is better than\n  HttpServerError.\n- ``mixedCase`` (differs from CapitalizedWords by initial lowercase\n  character!)\n- ``Capitalized_Words_With_Underscores`` (ugly!)",
+      "expected_doc": "pep-0008.txt",
+      "expected_page": null,
+      "answer": "Class names should normally use the CapWords convention [2].",
+      "judge_raw": "yes",
+      "hit": true,
+      "evidence_found": true,
+      "must_include_ok": true,
+      "idk": false,
+      "faithful": "yes",
+      "error": null,
+      "attempts": {
+        "answer": 1,
+        "judge": 1
+      },
+      "latency_ms": 19869
+    },
+    {
+      "id": 7,
+      "q": "How should function names be written?",
+      "retrieved": [
+        {
+          "document": "pep-0008.txt",
+          "page": 1,
+          "score": 0.714193,
+          "kept": true,
+          "snippet": "Modules that are designed for use via ``from M import *`` should use\nthe ``__all__`` mechanism to prevent exporting globals, or use the\nolder convention of prefixing such globals with an underscore (w"
+        },
+        {
+          "document": "pep-0008.txt",
+          "page": 1,
+          "score": 0.7002,
+          "kept": true,
+          "snippet": "The X11 library uses a leading X for all its public functions.  In\nPython, this style is generally deemed unnecessary because attribute\nand method names are prefixed with an object, and function names"
+        },
+        {
+          "document": "pep-0008.txt",
+          "page": 1,
+          "score": 0.6958,
+          "kept": true,
+          "snippet": "Naming Conventions\n==================\n\nThe naming conventions of Python's library are a bit of a mess, so\nwe'll never get this completely consistent -- nevertheless, here are\nthe currently recommended"
+        },
+        {
+          "document": "pep-0008.txt",
+          "page": 1,
+          "score": 0.689483,
+          "kept": true,
+          "snippet": "Overriding Principle\n--------------------\n\nNames that are visible to the user as public parts of the API should\nfollow conventions that reflect usage rather than implementation.\n\nDescriptive: Naming S"
+        },
+        {
+          "document": "pep-0008.txt",
+          "page": 1,
+          "score": 0.688475,
+          "kept": true,
+          "snippet": "Exception Names\n~~~~~~~~~~~~~~~\n\nBecause exceptions should be classes, the class naming convention\napplies here.  However, you should use the suffix \"Error\" on your\nexception names (if the exception a"
+        }
+      ],
+      "context": "[1] (pep-0008.txt p.1) Modules that are designed for use via ``from M import *`` should use\nthe ``__all__`` mechanism to prevent exporting globals, or use the\nolder convention of prefixing such globals with an underscore (which\nyou might want to do to indicate these globals are \"module\nnon-public\").\n\nFunction and Variable Names\n~~~~~~~~~~~~~~~~~~~~~~~~~~~\n\nFunction names should be lowercase, with words separated by\nunderscores as necessary to improve readability.\n\n[2] (pep-0008.txt p.1) The X11 library uses a leading X for all its public functions.  In\nPython, this style is generally deemed unnecessary because attribute\nand method names are prefixed with an object, and function names are\nprefixed with a module name.\n\nIn addition, the following special forms using leading or trailing\nunderscores are recognized (these can generally be combined with any\ncase convention):\n\n[3] (pep-0008.txt p.1) Naming Conventions\n==================\n\nThe naming conventions of Python's library are a bit of a mess, so\nwe'll never get this completely consistent -- nevertheless, here are\nthe currently recommended naming standards.  New modules and packages\n(including third party frameworks) should be written to these\nstandards, but where an existing library has a different style,\ninternal consistency is preferred.\n\nOverriding Principle\n--------------------\n\n[4] (pep-0008.txt p.1) Overriding Principle\n--------------------\n\nNames that are visible to the user as public parts of the API should\nfollow conventions that reflect usage rather than implementation.\n\nDescriptive: Naming Styles\n--------------------------\n\nThere are a lot of different naming styles.  It helps to be able to\nrecognize what naming style is being used, independently from what\nthey are used for.\n\nThe following naming styles are commonly distinguished:\n\n[5] (pep-0008.txt p.1) Exception Names\n~~~~~~~~~~~~~~~\n\nBecause exceptions should be classes, the class naming convention\napplies here.  However, you should use the suffix \"Error\" on your\nexception names (if the exception actually is an error).\n\nGlobal Variable Names\n~~~~~~~~~~~~~~~~~~~~~\n\n(Let's hope that these variables are meant for use inside one module\nonly.)  The conventions are about the same as those for functions.",
+      "expected_doc": "pep-0008.txt",
+      "expected_page": null,
+      "answer": "Function names should be lowercase, with words separated by underscores as necessary to improve readability [1].",
+      "judge_raw": "yes",
+      "hit": true,
+      "evidence_found": true,
+      "must_include_ok": true,
+      "idk": false,
+      "faithful": "yes",
+      "error": null,
+      "attempts": {
+        "answer": 1,
+        "judge": 1
+      },
+      "latency_ms": 2780
+    },
+    {
+      "id": 8,
+      "q": "How should constants be named?",
+      "retrieved": [
+        {
+          "document": "pep-0008.txt",
+          "page": 1,
+          "score": 0.707261,
+          "kept": true,
+          "snippet": "Constants\n~~~~~~~~~\n\nConstants are usually defined on a module level and written in all\ncapital letters with underscores separating words.  Examples include\n``MAX_OVERFLOW`` and ``TOTAL``.\n\nDesigning "
+        },
+        {
+          "document": "pep-0008.txt",
+          "page": 1,
+          "score": 0.690551,
+          "kept": true,
+          "snippet": "Overriding Principle\n--------------------\n\nNames that are visible to the user as public parts of the API should\nfollow conventions that reflect usage rather than implementation.\n\nDescriptive: Naming S"
+        },
+        {
+          "document": "pep-0008.txt",
+          "page": 1,
+          "score": 0.688305,
+          "kept": true,
+          "snippet": "Note that there is a separate convention for builtin names: most builtin\nnames are single words (or two words run together), with the CapWords\nconvention used only for exception names and builtin cons"
+        },
+        {
+          "document": "pep-0008.txt",
+          "page": 1,
+          "score": 0.683471,
+          "kept": true,
+          "snippet": "Exception Names\n~~~~~~~~~~~~~~~\n\nBecause exceptions should be classes, the class naming convention\napplies here.  However, you should use the suffix \"Error\" on your\nexception names (if the exception a"
+        },
+        {
+          "document": "pep-0008.txt",
+          "page": 1,
+          "score": 0.679899,
+          "kept": true,
+          "snippet": "Naming Conventions\n==================\n\nThe naming conventions of Python's library are a bit of a mess, so\nwe'll never get this completely consistent -- nevertheless, here are\nthe currently recommended"
+        }
+      ],
+      "context": "[1] (pep-0008.txt p.1) Constants\n~~~~~~~~~\n\nConstants are usually defined on a module level and written in all\ncapital letters with underscores separating words.  Examples include\n``MAX_OVERFLOW`` and ``TOTAL``.\n\nDesigning for Inheritance\n~~~~~~~~~~~~~~~~~~~~~~~~~\n\nAlways decide whether a class's methods and instance variables\n(collectively: \"attributes\") should be public or non-public.  If in\ndoubt, choose non-public; it's easier to make it public later than to\nmake a public attribute non-public.\n\n[2] (pep-0008.txt p.1) Overriding Principle\n--------------------\n\nNames that are visible to the user as public parts of the API should\nfollow conventions that reflect usage rather than implementation.\n\nDescriptive: Naming Styles\n--------------------------\n\nThere are a lot of different naming styles.  It helps to be able to\nrecognize what naming style is being used, independently from what\nthey are used for.\n\nThe following naming styles are commonly distinguished:\n\n[3] (pep-0008.txt p.1) Note that there is a separate convention for builtin names: most builtin\nnames are single words (or two words run together), with the CapWords\nconvention used only for exception names and builtin constants.\n\nType Variable Names\n~~~~~~~~~~~~~~~~~~~\n\n[4] (pep-0008.txt p.1) Exception Names\n~~~~~~~~~~~~~~~\n\nBecause exceptions should be classes, the class naming convention\napplies here.  However, you should use the suffix \"Error\" on your\nexception names (if the exception actually is an error).\n\nGlobal Variable Names\n~~~~~~~~~~~~~~~~~~~~~\n\n(Let's hope that these variables are meant for use inside one module\nonly.)  The conventions are about the same as those for functions.\n\n[5] (pep-0008.txt p.1) Naming Conventions\n==================\n\nThe naming conventions of Python's library are a bit of a mess, so\nwe'll never get this completely consistent -- nevertheless, here are\nthe currently recommended naming standards.  New modules and packages\n(including third party frameworks) should be written to these\nstandards, but where an existing library has a different style,\ninternal consistency is preferred.\n\nOverriding Principle\n--------------------",
+      "expected_doc": "pep-0008.txt",
+      "expected_page": null,
+      "answer": "Constants should be written in all capital letters with underscores separating words [1]. Additionally, for builtin constants, the CapWords convention is used [3].",
+      "judge_raw": "yes",
+      "hit": true,
+      "evidence_found": true,
+      "must_include_ok": true,
+      "idk": false,
+      "faithful": "yes",
+      "error": null,
+      "attempts": {
+        "answer": 1,
+        "judge": 1
+      },
+      "latency_ms": 5217
+    },
+    {
+      "id": 9,
+      "q": "How should you capitalize acronyms inside CapWords names? Give PEP 8's example.",
+      "retrieved": [
+        {
+          "document": "pep-0008.txt",
+          "page": 1,
+          "score": 0.772633,
+          "kept": true,
+          "snippet": "Note: When using acronyms in CapWords, capitalize all the\n  letters of the acronym.  Thus HTTPServerError is better than\n  HttpServerError.\n- ``mixedCase`` (differs from CapitalizedWords by initial lo"
+        },
+        {
+          "document": "pep-0008.txt",
+          "page": 1,
+          "score": 0.726314,
+          "kept": true,
+          "snippet": "- ``b`` (single lowercase letter)\n- ``B`` (single uppercase letter)\n- ``lowercase``\n- ``lower_case_with_underscores``\n- ``UPPERCASE``\n- ``UPPER_CASE_WITH_UNDERSCORES``\n- ``CapitalizedWords`` (or CapWo"
+        },
+        {
+          "document": "pep-0008.txt",
+          "page": 1,
+          "score": 0.705992,
+          "kept": true,
+          "snippet": "Note that there is a separate convention for builtin names: most builtin\nnames are single words (or two words run together), with the CapWords\nconvention used only for exception names and builtin cons"
+        },
+        {
+          "document": "pep-0008.txt",
+          "page": 1,
+          "score": 0.69086,
+          "kept": true,
+          "snippet": "Naming Conventions\n==================\n\nThe naming conventions of Python's library are a bit of a mess, so\nwe'll never get this completely consistent -- nevertheless, here are\nthe currently recommended"
+        },
+        {
+          "document": "pep-0008.txt",
+          "page": 1,
+          "score": 0.689307,
+          "kept": true,
+          "snippet": "When an extension module written in C or C++ has an accompanying\nPython module that provides a higher level (e.g. more object oriented)\ninterface, the C/C++ module has a leading underscore\n(e.g. ``_so"
+        }
+      ],
+      "context": "[1] (pep-0008.txt p.1) Note: When using acronyms in CapWords, capitalize all the\n  letters of the acronym.  Thus HTTPServerError is better than\n  HttpServerError.\n- ``mixedCase`` (differs from CapitalizedWords by initial lowercase\n  character!)\n- ``Capitalized_Words_With_Underscores`` (ugly!)\n\n[2] (pep-0008.txt p.1) - ``b`` (single lowercase letter)\n- ``B`` (single uppercase letter)\n- ``lowercase``\n- ``lower_case_with_underscores``\n- ``UPPERCASE``\n- ``UPPER_CASE_WITH_UNDERSCORES``\n- ``CapitalizedWords`` (or CapWords, or CamelCase -- so named because\n  of the bumpy look of its letters [4]_).  This is also sometimes known\n  as StudlyCaps.\n\n[3] (pep-0008.txt p.1) Note that there is a separate convention for builtin names: most builtin\nnames are single words (or two words run together), with the CapWords\nconvention used only for exception names and builtin constants.\n\nType Variable Names\n~~~~~~~~~~~~~~~~~~~\n\n[4] (pep-0008.txt p.1) Naming Conventions\n==================\n\nThe naming conventions of Python's library are a bit of a mess, so\nwe'll never get this completely consistent -- nevertheless, here are\nthe currently recommended naming standards.  New modules and packages\n(including third party frameworks) should be written to these\nstandards, but where an existing library has a different style,\ninternal consistency is preferred.\n\nOverriding Principle\n--------------------\n\n[5] (pep-0008.txt p.1) When an extension module written in C or C++ has an accompanying\nPython module that provides a higher level (e.g. more object oriented)\ninterface, the C/C++ module has a leading underscore\n(e.g. ``_socket``).\n\nClass Names\n~~~~~~~~~~~\n\nClass names should normally use the CapWords convention.\n\nThe naming convention for functions may be used instead in cases where\nthe interface is documented and used primarily as a callable.",
+      "expected_doc": "pep-0008.txt",
+      "expected_page": null,
+      "answer": "When using acronyms in CapWords, you should capitalize all the letters of the acronym [1]. PEP 8 provides the example that ``HTTPServerError`` is better than ``HttpServerError`` [1].",
+      "judge_raw": "yes",
+      "hit": true,
+      "evidence_found": true,
+      "must_include_ok": true,
+      "idk": false,
+      "faithful": "yes",
+      "error": null,
+      "attempts": {
+        "answer": 1,
+        "judge": 2
+      },
+      "latency_ms": 3534
+    },
+    {
+      "id": 10,
+      "q": "How far from the statement should an inline comment be separated?",
+      "retrieved": [
+        {
+          "document": "pep-0008.txt",
+          "page": 1,
+          "score": 0.778499,
+          "kept": true,
+          "snippet": "Use inline comments sparingly.\n\nAn inline comment is a comment on the same line as a statement.\nInline comments should be separated by at least two spaces from the\nstatement.  They should start with a"
+        },
+        {
+          "document": "pep-0008.txt",
+          "page": 1,
+          "score": 0.735433,
+          "kept": true,
+          "snippet": "Block Comments\n--------------\n\nBlock comments generally apply to some (or all) code that follows\nthem, and are indented to the same level as that code.  Each line of a\nblock comment starts with a ``#`"
+        },
+        {
+          "document": "pep-0008.txt",
+          "page": 1,
+          "score": 0.686814,
+          "kept": true,
+          "snippet": "Comments should be complete sentences.  The first word should be\ncapitalized, unless it is an identifier that begins with a lower case\nletter (never alter the case of identifiers!).\n\nBlock comments ge"
+        },
+        {
+          "document": "pep-0008.txt",
+          "page": 1,
+          "score": 0.680893,
+          "kept": true,
+          "snippet": "Tabs or Spaces?\n---------------\n\nSpaces are the preferred indentation method.\n\nTabs should be used solely to remain consistent with code that is\nalready indented with tabs.\n\nPython disallows mixing ta"
+        },
+        {
+          "document": "pep-0008.txt",
+          "page": 1,
+          "score": 0.677069,
+          "kept": true,
+          "snippet": "Other Recommendations\n---------------------\n\n- Avoid trailing whitespace anywhere.  Because it's usually invisible,\n  it can be confusing: e.g. a backslash followed by a space and a\n  newline does not"
+        }
+      ],
+      "context": "[1] (pep-0008.txt p.1) Use inline comments sparingly.\n\nAn inline comment is a comment on the same line as a statement.\nInline comments should be separated by at least two spaces from the\nstatement.  They should start with a # and a single space.\n\nInline comments are unnecessary and in fact distracting if they state\nthe obvious.  Don't do this:\n\n.. code-block::\n   :class: bad\n\n   x = x + 1                 # Increment x\n\nBut sometimes, this is useful:\n\n.. code-block::\n   :class: good\n\n[2] (pep-0008.txt p.1) Block Comments\n--------------\n\nBlock comments generally apply to some (or all) code that follows\nthem, and are indented to the same level as that code.  Each line of a\nblock comment starts with a ``#`` and a single space (unless it is\nindented text inside the comment).\n\nParagraphs inside a block comment are separated by a line containing a\nsingle ``#``.\n\nInline Comments\n---------------\n\nUse inline comments sparingly.\n\n[3] (pep-0008.txt p.1) Comments should be complete sentences.  The first word should be\ncapitalized, unless it is an identifier that begins with a lower case\nletter (never alter the case of identifiers!).\n\nBlock comments generally consist of one or more paragraphs built out of\ncomplete sentences, with each sentence ending in a period.\n\nYou should use one or two spaces after a sentence-ending period in\nmulti-sentence comments, except after the final sentence.\n\n[4] (pep-0008.txt p.1) Tabs or Spaces?\n---------------\n\nSpaces are the preferred indentation method.\n\nTabs should be used solely to remain consistent with code that is\nalready indented with tabs.\n\nPython disallows mixing tabs and spaces for indentation.\n\n\nMaximum Line Length\n-------------------\n\nLimit all lines to a maximum of 79 characters.\n\nFor flowing long blocks of text with fewer structural restrictions\n(docstrings or comments), the line length should be limited to 72\ncharacters.\n\n[5] (pep-0008.txt p.1) Other Recommendations\n---------------------\n\n- Avoid trailing whitespace anywhere.  Because it's usually invisible,\n  it can be confusing: e.g. a backslash followed by a space and a\n  newline does not count as a line continuation marker.  Some editors\n  don't preserve it and many projects (like CPython itself) have\n  pre-commit hooks that reject it.",
+      "expected_doc": "pep-0008.txt",
+      "expected_page": null,
+      "answer": "An inline comment should be separated by at least two spaces from the statement [1].",
+      "judge_raw": "yes",
+      "hit": true,
+      "evidence_found": true,
+      "must_include_ok": true,
+      "idk": false,
+      "faithful": "yes",
+      "error": null,
+      "attempts": {
+        "answer": 1,
+        "judge": 1
+      },
+      "latency_ms": 7481
+    },
+    {
+      "id": 11,
+      "q": "What does the suffix Z mean in a timestamp?",
+      "retrieved": [
+        {
+          "document": "rfc3339.pdf",
+          "page": 3,
+          "score": 0.786669,
+          "kept": true,
+          "snippet": "Internet Date/Time Format\n                  The date format defined in section 5 of this document.\n      Timestamp   This term is used in this document to refer to an\n                  unambiguous rep"
+        },
+        {
+          "document": "rfc3339.pdf",
+          "page": 5,
+          "score": 0.72752,
+          "kept": true,
+          "snippet": "semantically from an offset of \"Z\" or \"+00:00\", which imply that UTC\n   is the preferred reference point for the specified time.  RFC2822\n   [IMAIL-UPDATE] describes a similar convention for email.\n4."
+        },
+        {
+          "document": "rfc3339.pdf",
+          "page": 8,
+          "score": 0.720527,
+          "kept": true,
+          "snippet": "full-time       = partial-time time-offset\n   date-time       = full-date \"T\" full-time\n      NOTE: Per [ABNF] and ISO8601, the \"T\" and \"Z\" characters in this\n      syntax may alternatively be lower c"
+        },
+        {
+          "document": "rfc3339.pdf",
+          "page": 10,
+          "score": 0.718523,
+          "kept": true,
+          "snippet": "Standard Time).  Note that this is equivalent to 1996-12-20T00:39:57Z\n   in UTC.\n      1990-12-31T23:59:60Z\n   This represents the leap second inserted at the end of 1990.\n      1990-12-31T15:59:60-08"
+        },
+        {
+          "document": "rfc3339.pdf",
+          "page": 10,
+          "score": 0.712109,
+          "kept": true,
+          "snippet": "RFC 3339       Date and Time on the Internet: Timestamps       July 2002\n5.8. Examples\n   Here are some examples of Internet date/time format.\n      1985-04-12T23:20:50.52Z\n   This represents 20 minut"
+        }
+      ],
+      "context": "[1] (rfc3339.pdf p.3) Internet Date/Time Format\n                  The date format defined in section 5 of this document.\n      Timestamp   This term is used in this document to refer to an\n                  unambiguous representation of some instant in time.\n      Z           A suffix which, when applied to a time, denotes a UTC\n                  offset of 00:00; often spoken \"Zulu\" from the ICAO\n                  phonetic alphabet representation of the letter \"Z\".\n\n[2] (rfc3339.pdf p.5) semantically from an offset of \"Z\" or \"+00:00\", which imply that UTC\n   is the preferred reference point for the specified time.  RFC2822\n   [IMAIL-UPDATE] describes a similar convention for email.\n4.4. Unqualified Local Time\n   A number of devices currently connected to the Internet run their\n   internal clocks in local time and are unaware of UTC.  While the\n   Internet does have a tradition of accepting reality when creating\n   specifications, this should not be done at the expense of\n\n[3] (rfc3339.pdf p.8) full-time       = partial-time time-offset\n   date-time       = full-date \"T\" full-time\n      NOTE: Per [ABNF] and ISO8601, the \"T\" and \"Z\" characters in this\n      syntax may alternatively be lower case \"t\" or \"z\" respectively.\n      This date/time format may be used in some environments or contexts\n      that distinguish between the upper- and lower-case letters 'A'-'Z'\n      and 'a'-'z' (e.g. XML).  Specifications that use this format in\n\n[4] (rfc3339.pdf p.10) Standard Time).  Note that this is equivalent to 1996-12-20T00:39:57Z\n   in UTC.\n      1990-12-31T23:59:60Z\n   This represents the leap second inserted at the end of 1990.\n      1990-12-31T15:59:60-08:00\n   This represents the same leap second in Pacific Standard Time, 8\n   hours behind UTC.\n      1937-01-01T12:00:27.87+00:20\n   This represents the same instant of time as noon, January 1, 1937,\n   Netherlands time.  Standard time in the Netherlands was exactly 19\n\n[5] (rfc3339.pdf p.10) RFC 3339       Date and Time on the Internet: Timestamps       July 2002\n5.8. Examples\n   Here are some examples of Internet date/time format.\n      1985-04-12T23:20:50.52Z\n   This represents 20 minutes and 50.52 seconds after the 23rd hour of\n   April 12th, 1985 in UTC.\n      1996-12-19T16:39:57-08:00\n   This represents 39 minutes and 57 seconds after the 16th hour of\n   December 19th, 1996 with an offset of -08:00 from UTC (Pacific",
+      "expected_doc": "rfc3339.pdf",
+      "expected_page": 3,
+      "answer": "The suffix \"Z\" denotes a UTC offset of 00:00 [1]. It is often referred to as \"Zulu,\" based on the ICAO phonetic alphabet representation of the letter \"Z\" [1]. Additionally, the \"Z\" (or lowercase \"z\") can be used as a suffix to imply that UTC is the preferred reference point for the specified time [2], [3].",
+      "judge_raw": "yes",
+      "hit": true,
+      "evidence_found": true,
+      "must_include_ok": true,
+      "idk": false,
+      "faithful": "yes",
+      "error": null,
+      "attempts": {
+        "answer": 1,
+        "judge": 2
+      },
+      "latency_ms": 12658
+    },
+    {
+      "id": 12,
+      "q": "How is an unknown local offset represented?",
+      "retrieved": [
+        {
+          "document": "rfc3339.pdf",
+          "page": 5,
+          "score": 0.754732,
+          "kept": true,
+          "snippet": "zones that differ from UTC by an integral number of minutes.\n      However, many historical time zones differ from UTC by a non-\n      integral number of minutes.  To represent such historical time\n  "
+        },
+        {
+          "document": "rfc3339.pdf",
+          "page": 5,
+          "score": 0.734204,
+          "kept": true,
+          "snippet": "semantically from an offset of \"Z\" or \"+00:00\", which imply that UTC\n   is the preferred reference point for the specified time.  RFC2822\n   [IMAIL-UPDATE] describes a similar convention for email.\n4."
+        },
+        {
+          "document": "rfc3339.pdf",
+          "page": 5,
+          "score": 0.719885,
+          "kept": true,
+          "snippet": "RFC 3339       Date and Time on the Internet: Timestamps       July 2002\n4.2. Local Offsets\n   The offset between local time and UTC is often useful information.\n   For example, in electronic mail (RF"
+        },
+        {
+          "document": "rfc3339.pdf",
+          "page": 5,
+          "score": 0.710488,
+          "kept": true,
+          "snippet": "interoperability.  Since interpretation of an unqualified local time\n   zone will fail in approximately 23/24 of the globe, the\n   interoperability problems of unqualified local time are deemed\n   una"
+        },
+        {
+          "document": "rfc3339.pdf",
+          "page": 5,
+          "score": 0.701826,
+          "kept": true,
+          "snippet": "[HOST-REQ].  As a result, RFC2822 [IMAIL-UPDATE] has made numeric\n   offsets mandatory.\n   Numeric offsets are calculated as \"local time minus UTC\".  So the\n   equivalent time in UTC can be determined"
+        }
+      ],
+      "context": "[1] (rfc3339.pdf p.5) zones that differ from UTC by an integral number of minutes.\n      However, many historical time zones differ from UTC by a non-\n      integral number of minutes.  To represent such historical time\n      stamps exactly, applications must convert them to a representable\n      time zone.\n4.3. Unknown Local Offset Convention\n   If the time in UTC is known, but the offset to local time is unknown,\n   this can be represented with an offset of \"-00:00\".  This differs\n\n[2] (rfc3339.pdf p.5) semantically from an offset of \"Z\" or \"+00:00\", which imply that UTC\n   is the preferred reference point for the specified time.  RFC2822\n   [IMAIL-UPDATE] describes a similar convention for email.\n4.4. Unqualified Local Time\n   A number of devices currently connected to the Internet run their\n   internal clocks in local time and are unaware of UTC.  While the\n   Internet does have a tradition of accepting reality when creating\n   specifications, this should not be done at the expense of\n\n[3] (rfc3339.pdf p.5) RFC 3339       Date and Time on the Internet: Timestamps       July 2002\n4.2. Local Offsets\n   The offset between local time and UTC is often useful information.\n   For example, in electronic mail (RFC2822, [IMAIL-UPDATE]) the local\n   offset provides a useful heuristic to determine the probability of a\n   prompt response.  Attempts to label local offsets with alphabetic\n   strings have resulted in poor interoperability in the past [IMAIL],\n\n[4] (rfc3339.pdf p.5) interoperability.  Since interpretation of an unqualified local time\n   zone will fail in approximately 23/24 of the globe, the\n   interoperability problems of unqualified local time are deemed\n   unacceptable for the Internet.  Systems that are configured with a\n   local time, are unaware of the corresponding UTC offset, and depend\n   on time synchronization with other Internet systems, MUST use a\n   mechanism that ensures correct synchronization with UTC.  Some\n   suitable mechanisms are:\n\n[5] (rfc3339.pdf p.5) [HOST-REQ].  As a result, RFC2822 [IMAIL-UPDATE] has made numeric\n   offsets mandatory.\n   Numeric offsets are calculated as \"local time minus UTC\".  So the\n   equivalent time in UTC can be determined by subtracting the offset\n   from the local time.  For example, 18:50:00-04:00 is the same time as\n   22:50:00Z.  (This example shows negative offsets handled by adding\n   the absolute value of the offset.)\n      NOTE: Following ISO 8601, numeric offsets represent only time",
+      "expected_doc": "rfc3339.pdf",
+      "expected_page": 5,
+      "answer": "If the time in UTC is known but the local offset is unknown, it is represented with an offset of \"-00:00\" [1].",
+      "judge_raw": "yes",
+      "hit": true,
+      "evidence_found": true,
+      "must_include_ok": true,
+      "idk": false,
+      "faithful": "yes",
+      "error": null,
+      "attempts": {
+        "answer": 1,
+        "judge": 3
+      },
+      "latency_ms": 5737
+    },
+    {
+      "id": 13,
+      "q": "How many digits must Internet protocols use when generating years?",
+      "retrieved": [
+        {
+          "document": "rfc3339.pdf",
+          "page": 4,
+          "score": 0.773478,
+          "kept": true,
+          "snippet": "RFC 3339       Date and Time on the Internet: Timestamps       July 2002\n      For more information about time scales, see Appendix E of [NTP],\n      Section 3 of [ISO8601], and the appropriate ITU do"
+        },
+        {
+          "document": "rfc3339.pdf",
+          "page": 4,
+          "score": 0.757527,
+          "kept": true,
+          "snippet": "received, it should be accepted ONLY if an incorrect\n         interpretation will not cause a protocol or processing failure\n         (e.g. if used only for logging or tracing purposes).\n      o  It i"
+        },
+        {
+          "document": "rfc3339.pdf",
+          "page": 4,
+          "score": 0.748291,
+          "kept": true,
+          "snippet": "software should detect non-numeric decades and interpret\n         appropriately.\n   The problems with two digit years amply demonstrate why all dates and\n   times used in Internet protocols MUST be fu"
+        },
+        {
+          "document": "rfc3339.pdf",
+          "page": 2,
+          "score": 0.74193,
+          "kept": true,
+          "snippet": "standard for representation of dates and times using the Gregorian\n   calendar.\n   There are many ways in which date and time values might appear in\n   Internet protocols:  this document focuses on ju"
+        },
+        {
+          "document": "rfc3339.pdf",
+          "page": 8,
+          "score": 0.740579,
+          "kept": true,
+          "snippet": "RFC 3339       Date and Time on the Internet: Timestamps       July 2002\n5.6. Internet Date/Time Format\n   The following profile of ISO 8601 [ISO8601] dates SHOULD be used in\n   new protocols on the I"
+        }
+      ],
+      "context": "[1] (rfc3339.pdf p.4) RFC 3339       Date and Time on the Internet: Timestamps       July 2002\n      For more information about time scales, see Appendix E of [NTP],\n      Section 3 of [ISO8601], and the appropriate ITU documents [ITU-R-\n      TF].\n3. Two Digit Years\n   The following requirements are to address the problems of ambiguity\n   of 2-digit years:\n      o  Internet Protocols MUST generate four digit years in dates.\n      o  The use of 2-digit years is deprecated.  If a 2-digit year is\n\n[2] (rfc3339.pdf p.4) received, it should be accepted ONLY if an incorrect\n         interpretation will not cause a protocol or processing failure\n         (e.g. if used only for logging or tracing purposes).\n      o  It is possible that a program using two digit years will\n         represent years after 1999 as three digits.  This occurs if the\n         program simply subtracts 1900 from the year and doesn't check\n         the number of digits.  Programs wishing to robustly deal with\n\n[3] (rfc3339.pdf p.4) software should detect non-numeric decades and interpret\n         appropriately.\n   The problems with two digit years amply demonstrate why all dates and\n   times used in Internet protocols MUST be fully qualified.\n4. Local Time\n4.1. Coordinated Universal Time (UTC)\n   Because the daylight saving rules for local time zones are so\n   convoluted and can change based on local law at unpredictable times,\n   true interoperability is best achieved by using Coordinated Universal\n\n[4] (rfc3339.pdf p.2) standard for representation of dates and times using the Gregorian\n   calendar.\n   There are many ways in which date and time values might appear in\n   Internet protocols:  this document focuses on just one common usage,\n   viz. timestamps for Internet protocol events.  This limited\n   consideration has the following consequences:\n   o  All dates and times are assumed to be in the \"current era\",\n      somewhere between 0000AD and 9999AD.\n\n[5] (rfc3339.pdf p.8) RFC 3339       Date and Time on the Internet: Timestamps       July 2002\n5.6. Internet Date/Time Format\n   The following profile of ISO 8601 [ISO8601] dates SHOULD be used in\n   new protocols on the Internet.  This is specified using the syntax\n   description notation defined in [ABNF].\n   date-fullyear   = 4DIGIT\n   date-month      = 2DIGIT  ; 01-12\n   date-mday       = 2DIGIT  ; 01-28, 01-29, 01-30, 01-31 based on\n                             ; month/year\n   time-hour       = 2DIGIT  ; 00-23",
+      "expected_doc": "rfc3339.pdf",
+      "expected_page": 4,
+      "answer": "Internet protocols must generate four digit years in dates [1].",
+      "judge_raw": "yes",
+      "hit": true,
+      "evidence_found": true,
+      "must_include_ok": true,
+      "idk": false,
+      "faithful": "yes",
+      "error": null,
+      "attempts": {
+        "answer": 1,
+        "judge": 1
+      },
+      "latency_ms": 7408
+    },
+    {
+      "id": 14,
+      "q": "What does the letter T do in the Internet date/time format?",
+      "retrieved": [
+        {
+          "document": "rfc3339.pdf",
+          "page": 8,
+          "score": 0.790677,
+          "kept": true,
+          "snippet": "full-time       = partial-time time-offset\n   date-time       = full-date \"T\" full-time\n      NOTE: Per [ABNF] and ISO8601, the \"T\" and \"Z\" characters in this\n      syntax may alternatively be lower c"
+        },
+        {
+          "document": "rfc3339.pdf",
+          "page": 8,
+          "score": 0.788794,
+          "kept": true,
+          "snippet": "such environments MAY further limit the date/time syntax so that\n      the letters 'T' and 'Z' used in the date/time syntax must always\n      be upper case.  Applications that generate this format SHO"
+        },
+        {
+          "document": "rfc3339.pdf",
+          "page": 3,
+          "score": 0.750361,
+          "kept": true,
+          "snippet": "Internet Date/Time Format\n                  The date format defined in section 5 of this document.\n      Timestamp   This term is used in this document to refer to an\n                  unambiguous rep"
+        },
+        {
+          "document": "rfc3339.pdf",
+          "page": 12,
+          "score": 0.741528,
+          "kept": true,
+          "snippet": "circumstances.  This grammar requires the \"T\" to avoid ambiguity.\n   ISO 8601 also requires (in section 5.3.1.3) that a decimal fraction\n   be proceeded by a \"0\" if less than unity.  Annex B.2 of ISO "
+        },
+        {
+          "document": "rfc3339.pdf",
+          "page": 8,
+          "score": 0.735333,
+          "kept": true,
+          "snippet": "RFC 3339       Date and Time on the Internet: Timestamps       July 2002\n5.6. Internet Date/Time Format\n   The following profile of ISO 8601 [ISO8601] dates SHOULD be used in\n   new protocols on the I"
+        }
+      ],
+      "context": "[1] (rfc3339.pdf p.8) full-time       = partial-time time-offset\n   date-time       = full-date \"T\" full-time\n      NOTE: Per [ABNF] and ISO8601, the \"T\" and \"Z\" characters in this\n      syntax may alternatively be lower case \"t\" or \"z\" respectively.\n      This date/time format may be used in some environments or contexts\n      that distinguish between the upper- and lower-case letters 'A'-'Z'\n      and 'a'-'z' (e.g. XML).  Specifications that use this format in\n\n[2] (rfc3339.pdf p.8) such environments MAY further limit the date/time syntax so that\n      the letters 'T' and 'Z' used in the date/time syntax must always\n      be upper case.  Applications that generate this format SHOULD use\n      upper case letters.\n      NOTE: ISO 8601 defines date and time separated by \"T\".\n      Applications using this syntax may choose, for the sake of\n      readability, to specify a full-date and full-time separated by\n      (say) a space character.\n\n[3] (rfc3339.pdf p.3) Internet Date/Time Format\n                  The date format defined in section 5 of this document.\n      Timestamp   This term is used in this document to refer to an\n                  unambiguous representation of some instant in time.\n      Z           A suffix which, when applied to a time, denotes a UTC\n                  offset of 00:00; often spoken \"Zulu\" from the ICAO\n                  phonetic alphabet representation of the letter \"Z\".\n\n[4] (rfc3339.pdf p.12) circumstances.  This grammar requires the \"T\" to avoid ambiguity.\n   ISO 8601 also requires (in section 5.3.1.3) that a decimal fraction\n   be proceeded by a \"0\" if less than unity.  Annex B.2 of ISO 8601\n   gives examples where the decimal fractions are not preceded by a \"0\".\n   This grammar assumes section 5.3.1.3 is correct and that Annex B.2 is\n   in error.\n   date-century    = 2DIGIT  ; 00-99\n   date-decade     =  DIGIT  ; 0-9\n   date-subdecade  =  DIGIT  ; 0-9\n\n[5] (rfc3339.pdf p.8) RFC 3339       Date and Time on the Internet: Timestamps       July 2002\n5.6. Internet Date/Time Format\n   The following profile of ISO 8601 [ISO8601] dates SHOULD be used in\n   new protocols on the Internet.  This is specified using the syntax\n   description notation defined in [ABNF].\n   date-fullyear   = 4DIGIT\n   date-month      = 2DIGIT  ; 01-12\n   date-mday       = 2DIGIT  ; 01-28, 01-29, 01-30, 01-31 based on\n                             ; month/year\n   time-hour       = 2DIGIT  ; 00-23",
+      "expected_doc": "rfc3339.pdf",
+      "expected_page": 8,
+      "answer": "In the Internet date/time format, the \"T\" acts as a separator between the full-date and full-time [1]. It is required by the grammar to avoid ambiguity [4]. Per ISO 8601, the \"T\" may alternatively be represented as a lower-case \"t\" [1]. However, applications generating this format are encouraged to use the upper-case \"T\" [2].",
+      "judge_raw": "yes",
+      "hit": true,
+      "evidence_found": true,
+      "must_include_ok": true,
+      "idk": false,
+      "faithful": "yes",
+      "error": null,
+      "attempts": {
+        "answer": 1,
+        "judge": 1
+      },
+      "latency_ms": 7458
+    },
+    {
+      "id": 15,
+      "q": "What value can the seconds field take during a leap second?",
+      "retrieved": [
+        {
+          "document": "rfc3339.pdf",
+          "page": 9,
+          "score": 0.778572,
+          "kept": true,
+          "snippet": "subtracted, at which times the maximum value of time-second is \"58\".\n   At all other times the maximum value of time-second is \"59\".\n   Further, in time zones other than \"Z\", the leap second point is\n"
+        },
+        {
+          "document": "rfc3339.pdf",
+          "page": 15,
+          "score": 0.757368,
+          "kept": true,
+          "snippet": "the opportunities at the end of December and June, and second\n      preference to those at the end of March and September.\n   When required, insertion of a leap second occurs as an extra second\n   at "
+        },
+        {
+          "document": "rfc3339.pdf",
+          "page": 9,
+          "score": 0.737863,
+          "kept": true,
+          "snippet": "11            November             30\n      12            December             31\n   Appendix C contains sample C code to determine if a year is a leap\n   year.\n   The grammar element time-second may "
+        },
+        {
+          "document": "rfc3339.pdf",
+          "page": 3,
+          "score": 0.736411,
+          "kept": true,
+          "snippet": "leap seconds are denoted within minutes.\n      hour        A period of time of 60 minutes.\n      day         A period of time of 24 hours.\n      leap year   In the Gregorian calendar, a year which has"
+        },
+        {
+          "document": "rfc3339.pdf",
+          "page": 9,
+          "score": 0.717538,
+          "kept": true,
+          "snippet": "not generate timestamps involving inserted leap seconds until after\n   the leap seconds are announced.\n   Although ISO 8601 permits the hour to be \"24\", this profile of ISO\n   8601 only allows values "
+        }
+      ],
+      "context": "[1] (rfc3339.pdf p.9) subtracted, at which times the maximum value of time-second is \"58\".\n   At all other times the maximum value of time-second is \"59\".\n   Further, in time zones other than \"Z\", the leap second point is\n   shifted by the zone offset (so it happens at the same instant around\n   the globe).\n   Leap seconds cannot be predicted far into the future.  The\n   International Earth Rotation Service publishes bulletins [IERS] that\n   announce leap seconds with a few weeks' warning.  Applications should\n\n[2] (rfc3339.pdf p.15) the opportunities at the end of December and June, and second\n      preference to those at the end of March and September.\n   When required, insertion of a leap second occurs as an extra second\n   at the end of a day in UTC, represented by a timestamp of the form\n   YYYY-MM-DDT23:59:60Z.  A leap second occurs simultaneously in all\n   time zones, so that time zone relationships are not affected.  See\n   section 5.8 for some examples of leap second times.\n\n[3] (rfc3339.pdf p.9) 11            November             30\n      12            December             31\n   Appendix C contains sample C code to determine if a year is a leap\n   year.\n   The grammar element time-second may have the value \"60\" at the end of\n   months in which a leap second occurs -- to date: June (XXXX-06-\n   30T23:59:60Z) or December (XXXX-12-31T23:59:60Z); see Appendix D for\n   a table of leap seconds.  It is also possible for a leap second to be\n\n[4] (rfc3339.pdf p.3) leap seconds are denoted within minutes.\n      hour        A period of time of 60 minutes.\n      day         A period of time of 24 hours.\n      leap year   In the Gregorian calendar, a year which has 366 days.\n                  A leap year is a year whose number is divisible by\n                  four an integral number of times, except that if it is\n                  a centennial year (i.e. divisible by one hundred) it\n\n[5] (rfc3339.pdf p.9) not generate timestamps involving inserted leap seconds until after\n   the leap seconds are announced.\n   Although ISO 8601 permits the hour to be \"24\", this profile of ISO\n   8601 only allows values between \"00\" and \"23\" for the hour in order\n   to reduce confusion.\nKlyne, et. al.              Standards Track                     [Page 9]",
+      "expected_doc": "rfc3339.pdf",
+      "expected_page": 9,
+      "answer": "During a leap second, the seconds field (`time-second`) can take the value \"60\" [3].",
+      "judge_raw": "yes",
+      "hit": true,
+      "evidence_found": true,
+      "must_include_ok": true,
+      "idk": false,
+      "faithful": "yes",
+      "error": null,
+      "attempts": {
+        "answer": 1,
+        "judge": 1
+      },
+      "latency_ms": 5434
+    },
+    {
+      "id": 16,
+      "q": "Does the profile allow 24 as an hour value?",
+      "retrieved": [
+        {
+          "document": "rfc3339.pdf",
+          "page": 9,
+          "score": 0.796017,
+          "kept": true,
+          "snippet": "not generate timestamps involving inserted leap seconds until after\n   the leap seconds are announced.\n   Although ISO 8601 permits the hour to be \"24\", this profile of ISO\n   8601 only allows values "
+        },
+        {
+          "document": "rfc3339.pdf",
+          "page": 12,
+          "score": 0.721904,
+          "kept": true,
+          "snippet": "Note that due to ambiguities in ISO 8601, some interpretations had to\n   be made.  First, ISO 8601 is not clear if mixtures of basic and\n   extended format are permissible.  This grammar permits mixtu"
+        },
+        {
+          "document": "rfc3339.pdf",
+          "page": 3,
+          "score": 0.709365,
+          "kept": true,
+          "snippet": "leap seconds are denoted within minutes.\n      hour        A period of time of 60 minutes.\n      day         A period of time of 24 hours.\n      leap year   In the Gregorian calendar, a year which has"
+        },
+        {
+          "document": "rfc3339.pdf",
+          "page": 8,
+          "score": 0.704645,
+          "kept": true,
+          "snippet": "time-hour       = 2DIGIT  ; 00-23\n   time-minute     = 2DIGIT  ; 00-59\n   time-second     = 2DIGIT  ; 00-58, 00-59, 00-60 based on leap second\n                             ; rules\n   time-secfrac    ="
+        },
+        {
+          "document": "rfc3339.pdf",
+          "page": 9,
+          "score": 0.703636,
+          "kept": true,
+          "snippet": "RFC 3339       Date and Time on the Internet: Timestamps       July 2002\n5.7. Restrictions\n   The grammar element date-mday represents the day number within the\n   current month.  The maximum value va"
+        }
+      ],
+      "context": "[1] (rfc3339.pdf p.9) not generate timestamps involving inserted leap seconds until after\n   the leap seconds are announced.\n   Although ISO 8601 permits the hour to be \"24\", this profile of ISO\n   8601 only allows values between \"00\" and \"23\" for the hour in order\n   to reduce confusion.\nKlyne, et. al.              Standards Track                     [Page 9]\n\n[2] (rfc3339.pdf p.12) Note that due to ambiguities in ISO 8601, some interpretations had to\n   be made.  First, ISO 8601 is not clear if mixtures of basic and\n   extended format are permissible.  This grammar permits mixtures. ISO\n   8601 is not clear on whether an hour of 24 is permissible only if\n   minutes and seconds are 0.  This assumes that an hour of 24 is\n   permissible in any context.  Restrictions on date-mday in section 5.7\n   apply.  ISO 8601 states that the \"T\" may be omitted under some\n\n[3] (rfc3339.pdf p.3) leap seconds are denoted within minutes.\n      hour        A period of time of 60 minutes.\n      day         A period of time of 24 hours.\n      leap year   In the Gregorian calendar, a year which has 366 days.\n                  A leap year is a year whose number is divisible by\n                  four an integral number of times, except that if it is\n                  a centennial year (i.e. divisible by one hundred) it\n\n[4] (rfc3339.pdf p.8) time-hour       = 2DIGIT  ; 00-23\n   time-minute     = 2DIGIT  ; 00-59\n   time-second     = 2DIGIT  ; 00-58, 00-59, 00-60 based on leap second\n                             ; rules\n   time-secfrac    = \".\" 1*DIGIT\n   time-numoffset  = (\"+\" / \"-\") time-hour \":\" time-minute\n   time-offset     = \"Z\" / time-numoffset\n   partial-time    = time-hour \":\" time-minute \":\" time-second\n                     [time-secfrac]\n   full-date       = date-fullyear \"-\" date-month \"-\" date-mday\n\n[5] (rfc3339.pdf p.9) RFC 3339       Date and Time on the Internet: Timestamps       July 2002\n5.7. Restrictions\n   The grammar element date-mday represents the day number within the\n   current month.  The maximum value varies based on the month and year\n   as follows:\n      Month Number  Month/Year           Maximum value of date-mday\n      ------------  ----------           --------------------------\n      01            January              31\n      02            February, normal     28",
+      "expected_doc": "rfc3339.pdf",
+      "expected_page": 9,
+      "answer": "No, this profile of ISO 8601 only allows hour values between \"00\" and \"23\" in order to reduce confusion [1]. While the grammar provided allows for an hour of 24 in any context, the profile itself restricts hour values to \"00-23\" [1], [2], [4].",
+      "judge_raw": "yes",
+      "hit": true,
+      "evidence_found": true,
+      "must_include_ok": true,
+      "idk": false,
+      "faithful": "yes",
+      "error": null,
+      "attempts": {
+        "answer": 1,
+        "judge": 1
+      },
+      "latency_ms": 2660
+    },
+    {
+      "id": 17,
+      "q": "What is 1996-12-19T16:39:57-08:00 in UTC?",
+      "retrieved": [
+        {
+          "document": "rfc3339.pdf",
+          "page": 10,
+          "score": 0.700007,
+          "kept": true,
+          "snippet": "Standard Time).  Note that this is equivalent to 1996-12-20T00:39:57Z\n   in UTC.\n      1990-12-31T23:59:60Z\n   This represents the leap second inserted at the end of 1990.\n      1990-12-31T15:59:60-08"
+        },
+        {
+          "document": "rfc3339.pdf",
+          "page": 10,
+          "score": 0.684277,
+          "kept": true,
+          "snippet": "RFC 3339       Date and Time on the Internet: Timestamps       July 2002\n5.8. Examples\n   Here are some examples of Internet date/time format.\n      1985-04-12T23:20:50.52Z\n   This represents 20 minut"
+        },
+        {
+          "document": "rfc3339.pdf",
+          "page": 5,
+          "score": 0.663574,
+          "kept": true,
+          "snippet": "[HOST-REQ].  As a result, RFC2822 [IMAIL-UPDATE] has made numeric\n   offsets mandatory.\n   Numeric offsets are calculated as \"local time minus UTC\".  So the\n   equivalent time in UTC can be determined"
+        },
+        {
+          "document": "rfc3339.pdf",
+          "page": 10,
+          "score": 0.651572,
+          "kept": true,
+          "snippet": "minutes and 32.13 seconds ahead of UTC by law from 1909-05-01 through\n   1937-06-30.  This time zone cannot be represented exactly using the\n   HH:MM format, and this timestamp uses the closest repres"
+        },
+        {
+          "document": "rfc3339.pdf",
+          "page": 16,
+          "score": 0.64935,
+          "kept": true,
+          "snippet": "RFC 3339       Date and Time on the Internet: Timestamps       July 2002\n   This table shows the date of the leap second, and the difference\n   between the time standard TAI (which isn't adjusted by l"
+        }
+      ],
+      "context": "[1] (rfc3339.pdf p.10) Standard Time).  Note that this is equivalent to 1996-12-20T00:39:57Z\n   in UTC.\n      1990-12-31T23:59:60Z\n   This represents the leap second inserted at the end of 1990.\n      1990-12-31T15:59:60-08:00\n   This represents the same leap second in Pacific Standard Time, 8\n   hours behind UTC.\n      1937-01-01T12:00:27.87+00:20\n   This represents the same instant of time as noon, January 1, 1937,\n   Netherlands time.  Standard time in the Netherlands was exactly 19\n\n[2] (rfc3339.pdf p.10) RFC 3339       Date and Time on the Internet: Timestamps       July 2002\n5.8. Examples\n   Here are some examples of Internet date/time format.\n      1985-04-12T23:20:50.52Z\n   This represents 20 minutes and 50.52 seconds after the 23rd hour of\n   April 12th, 1985 in UTC.\n      1996-12-19T16:39:57-08:00\n   This represents 39 minutes and 57 seconds after the 16th hour of\n   December 19th, 1996 with an offset of -08:00 from UTC (Pacific\n\n[3] (rfc3339.pdf p.5) [HOST-REQ].  As a result, RFC2822 [IMAIL-UPDATE] has made numeric\n   offsets mandatory.\n   Numeric offsets are calculated as \"local time minus UTC\".  So the\n   equivalent time in UTC can be determined by subtracting the offset\n   from the local time.  For example, 18:50:00-04:00 is the same time as\n   22:50:00Z.  (This example shows negative offsets handled by adding\n   the absolute value of the offset.)\n      NOTE: Following ISO 8601, numeric offsets represent only time\n\n[4] (rfc3339.pdf p.10) minutes and 32.13 seconds ahead of UTC by law from 1909-05-01 through\n   1937-06-30.  This time zone cannot be represented exactly using the\n   HH:MM format, and this timestamp uses the closest representable UTC\n   offset.\n6. References\n   [ZELLER]       Zeller, C., \"Kalender-Formeln\", Acta Mathematica, Vol.\n                  9, Nov 1886.\n   [IMAIL]        Crocker, D., \"Standard for the Format of Arpa Internet\n                  Text Messages\", STD 11, RFC 822, August 1982.\n\n[5] (rfc3339.pdf p.16) RFC 3339       Date and Time on the Internet: Timestamps       July 2002\n   This table shows the date of the leap second, and the difference\n   between the time standard TAI (which isn't adjusted by leap seconds)\n   and UTC after that leap second.\n   UTC Date  TAI - UTC After Leap Second\n   --------  ---------------------------\n   1972-06-30     11\n   1972-12-31     12\n   1973-12-31     13\n   1974-12-31     14\n   1975-12-31     15\n   1976-12-31     16\n   1977-12-31     17\n   1978-12-31     18",
+      "expected_doc": "rfc3339.pdf",
+      "expected_page": 10,
+      "answer": "1996-12-19T16:39:57-08:00 is equivalent to 1996-12-20T00:39:57Z in UTC [1], [2].",
+      "judge_raw": "yes",
+      "hit": true,
+      "evidence_found": true,
+      "must_include_ok": true,
+      "idk": false,
+      "faithful": "yes",
+      "error": null,
+      "attempts": {
+        "answer": 1,
+        "judge": 1
+      },
+      "latency_ms": 2493
+    },
+    {
+      "id": 18,
+      "q": "Under what conditions can timestamp strings be sorted as plain strings to get time order?",
+      "retrieved": [
+        {
+          "document": "rfc3339.pdf",
+          "page": 6,
+          "score": 0.749998,
+          "kept": true,
+          "snippet": "5.1. Ordering\n   If date and time components are ordered from least precise to most\n   precise, then a useful property is achieved.  Assuming that the time\n   zones of the dates and times are the same"
+        },
+        {
+          "document": "rfc3339.pdf",
+          "page": 6,
+          "score": 0.682827,
+          "kept": true,
+          "snippet": "strcmp() function in C) and a time-ordered sequence will result.  The\n   presence of optional punctuation would violate this characteristic.\n5.2. Human Readability\n   Human readability has proved to b"
+        },
+        {
+          "document": "rfc3339.pdf",
+          "page": 2,
+          "score": 0.664409,
+          "kept": true,
+          "snippet": "2005 in New York may depend on administrative decisions about\n      daylight savings time.  This specification steers well clear of\n      such considerations.)\n   o  Timestamps can express times that "
+        },
+        {
+          "document": "rfc3339.pdf",
+          "page": 8,
+          "score": 0.663441,
+          "kept": true,
+          "snippet": "time-hour       = 2DIGIT  ; 00-23\n   time-minute     = 2DIGIT  ; 00-59\n   time-second     = 2DIGIT  ; 00-58, 00-59, 00-60 based on leap second\n                             ; rules\n   time-secfrac    ="
+        },
+        {
+          "document": "rfc3339.pdf",
+          "page": 7,
+          "score": 0.662885,
+          "kept": true,
+          "snippet": "possible.\n   The format defined below includes only one rarely used option:\n   fractions of a second.  It is expected that this will be used only by\n   applications which require strict ordering of da"
+        }
+      ],
+      "context": "[1] (rfc3339.pdf p.6) 5.1. Ordering\n   If date and time components are ordered from least precise to most\n   precise, then a useful property is achieved.  Assuming that the time\n   zones of the dates and times are the same (e.g., all in UTC),\n   expressed using the same string (e.g., all \"Z\" or all \"+00:00\"), and\n   all times have the same number of fractional second digits, then the\n   date and time strings may be sorted as strings (e.g., using the\n\n[2] (rfc3339.pdf p.6) strcmp() function in C) and a time-ordered sequence will result.  The\n   presence of optional punctuation would violate this characteristic.\n5.2. Human Readability\n   Human readability has proved to be a valuable feature of Internet\n   protocols.  Human readable protocols greatly reduce the costs of\n   debugging since telnet often suffices as a test client and network\n   analyzers need not be modified with knowledge of the protocol.  On\n\n[3] (rfc3339.pdf p.2) 2005 in New York may depend on administrative decisions about\n      daylight savings time.  This specification steers well clear of\n      such considerations.)\n   o  Timestamps can express times that occurred before the introduction\n      of UTC.  Such timestamps are expressed relative to universal time,\n      using the best available practice at the stated time.\n   o  Date and time expressions indicate an instant in time.\n\n[4] (rfc3339.pdf p.8) time-hour       = 2DIGIT  ; 00-23\n   time-minute     = 2DIGIT  ; 00-59\n   time-second     = 2DIGIT  ; 00-58, 00-59, 00-60 based on leap second\n                             ; rules\n   time-secfrac    = \".\" 1*DIGIT\n   time-numoffset  = (\"+\" / \"-\") time-hour \":\" time-minute\n   time-offset     = \"Z\" / time-numoffset\n   partial-time    = time-hour \":\" time-minute \":\" time-second\n                     [time-secfrac]\n   full-date       = date-fullyear \"-\" date-month \"-\" date-mday\n\n[5] (rfc3339.pdf p.7) possible.\n   The format defined below includes only one rarely used option:\n   fractions of a second.  It is expected that this will be used only by\n   applications which require strict ordering of date/time stamps or\n   which have an unusual precision requirement.\n5.4. Redundant Information\n   If a date/time format includes redundant information, that introduces\n   the possibility that the redundant information will not correlate.",
+      "expected_doc": "rfc3339.pdf",
+      "expected_page": 6,
+      "answer": "Timestamp strings can be sorted as strings to result in a time-ordered sequence if the following conditions are met:\n\n*   The date and time components are ordered from least precise to most precise [1].\n*   The time zones are the same (e.g., all in UTC) and are expressed using the same string (e.g., all \"Z\" or all \"+00:00\") [1].\n*   All times have the same number of fractional second digits [1].\n*   The optional punctuation is absent [2].",
+      "judge_raw": "yes",
+      "hit": true,
+      "evidence_found": true,
+      "must_include_ok": true,
+      "idk": false,
+      "faithful": "yes",
+      "error": null,
+      "attempts": {
+        "answer": 1,
+        "judge": 1
+      },
+      "latency_ms": 6535
+    },
+    {
+      "id": 19,
+      "q": "How does the RFC define a leap year?",
+      "retrieved": [
+        {
+          "document": "rfc3339.pdf",
+          "page": 9,
+          "score": 0.717502,
+          "kept": true,
+          "snippet": "11            November             30\n      12            December             31\n   Appendix C contains sample C code to determine if a year is a leap\n   year.\n   The grammar element time-second may "
+        },
+        {
+          "document": "rfc3339.pdf",
+          "page": 3,
+          "score": 0.717442,
+          "kept": true,
+          "snippet": "leap seconds are denoted within minutes.\n      hour        A period of time of 60 minutes.\n      day         A period of time of 24 hours.\n      leap year   In the Gregorian calendar, a year which has"
+        },
+        {
+          "document": "rfc3339.pdf",
+          "page": 3,
+          "score": 0.711179,
+          "kept": true,
+          "snippet": "shall also be divisible by four hundred an integral\n                  number of times.\n      ABNF        Augmented Backus-Naur Form, a format used to represent\n                  permissible strings in"
+        },
+        {
+          "document": "rfc3339.pdf",
+          "page": 15,
+          "score": 0.702479,
+          "kept": true,
+          "snippet": "RFC 3339       Date and Time on the Internet: Timestamps       July 2002\nAppendix D. Leap Seconds\n   Information about leap seconds can be found at:\n   <http://tycho.usno.navy.mil/leapsec.html>.  In p"
+        },
+        {
+          "document": "rfc3339.pdf",
+          "page": 2,
+          "score": 0.697368,
+          "kept": true,
+          "snippet": "RFC 3339       Date and Time on the Internet: Timestamps       July 2002\n   Appendix A. ISO 8601 Collected ABNF ....................... 12\n   Appendix B. Day of the Week .............................."
+        }
+      ],
+      "context": "[1] (rfc3339.pdf p.9) 11            November             30\n      12            December             31\n   Appendix C contains sample C code to determine if a year is a leap\n   year.\n   The grammar element time-second may have the value \"60\" at the end of\n   months in which a leap second occurs -- to date: June (XXXX-06-\n   30T23:59:60Z) or December (XXXX-12-31T23:59:60Z); see Appendix D for\n   a table of leap seconds.  It is also possible for a leap second to be\n\n[2] (rfc3339.pdf p.3) leap seconds are denoted within minutes.\n      hour        A period of time of 60 minutes.\n      day         A period of time of 24 hours.\n      leap year   In the Gregorian calendar, a year which has 366 days.\n                  A leap year is a year whose number is divisible by\n                  four an integral number of times, except that if it is\n                  a centennial year (i.e. divisible by one hundred) it\n\n[3] (rfc3339.pdf p.3) shall also be divisible by four hundred an integral\n                  number of times.\n      ABNF        Augmented Backus-Naur Form, a format used to represent\n                  permissible strings in a protocol or language, as\n                  defined in [ABNF].\n      Email Date/Time Format\n                  The date/time format used by Internet Mail as defined\n                  by RFC 2822 [IMAIL-UPDATE].\n      Internet Date/Time Format\n\n[4] (rfc3339.pdf p.15) RFC 3339       Date and Time on the Internet: Timestamps       July 2002\nAppendix D. Leap Seconds\n   Information about leap seconds can be found at:\n   <http://tycho.usno.navy.mil/leapsec.html>.  In particular, it notes\n   that:\n      The decision to introduce a leap second in UTC is the\n      responsibility of the International Earth Rotation Service (IERS).\n      According to the CCIR Recommendation, first preference is given to\n\n[5] (rfc3339.pdf p.2) RFC 3339       Date and Time on the Internet: Timestamps       July 2002\n   Appendix A. ISO 8601 Collected ABNF ....................... 12\n   Appendix B. Day of the Week ............................... 14\n   Appendix C. Leap Years .................................... 14\n   Appendix D. Leap Seconds ..............................,... 15\n   Acknowledgements .......................................... 17\n   Authors' Addresses ........................................ 17",
+      "expected_doc": "rfc3339.pdf",
+      "expected_page": 3,
+      "answer": "In the Gregorian calendar, a leap year is defined as a year that has 366 days [2]. A leap year is a year whose number is divisible by four an integral number of times, with the exception of a centennial year, which must also be divisible by four hundred an integral number of times [2], [3].",
+      "judge_raw": "yes",
+      "hit": true,
+      "evidence_found": true,
+      "must_include_ok": true,
+      "idk": false,
+      "faithful": "yes",
+      "error": null,
+      "attempts": {
+        "answer": 1,
+        "judge": 2
+      },
+      "latency_ms": 6986
+    },
+    {
+      "id": 20,
+      "q": "Why does the RFC advise against including the day of the week?",
+      "retrieved": [
+        {
+          "document": "rfc3339.pdf",
+          "page": 7,
+          "score": 0.805535,
+          "kept": true,
+          "snippet": "For example, including the day of the week in a date/time format\n   introduces the possibility that the day of week is incorrect but the\n   date is correct, or vice versa.  Since it is not difficult t"
+        },
+        {
+          "document": "rfc3339.pdf",
+          "page": 6,
+          "score": 0.733119,
+          "kept": true,
+          "snippet": "which were easier to generate (e.g. the format used by the C function\n   ctime).  For this reason, a balance must be struck between human\n   readability and interoperability.\n   Because no date and ti"
+        },
+        {
+          "document": "rfc3339.pdf",
+          "page": 6,
+          "score": 0.729707,
+          "kept": true,
+          "snippet": "the other hand, human readability sometimes results in\n   interoperability problems.  For example, the date format \"10/11/1996\"\n   is completely unsuitable for global interchange because it is\n   inte"
+        },
+        {
+          "document": "rfc3339.pdf",
+          "page": 1,
+          "score": 0.727559,
+          "kept": true,
+          "snippet": "5.3. Rarely Used Options ................................... 7\n   5.4. Redundant Information ................................. 7\n   5.5. Simplicity ............................................ 7\n   5."
+        },
+        {
+          "document": "rfc3339.pdf",
+          "page": 7,
+          "score": 0.722966,
+          "kept": true,
+          "snippet": "RFC 3339       Date and Time on the Internet: Timestamps       July 2002\n5.3. Rarely Used Options\n   A format which includes rarely used options is likely to cause\n   interoperability problems.  This "
+        }
+      ],
+      "context": "[1] (rfc3339.pdf p.7) For example, including the day of the week in a date/time format\n   introduces the possibility that the day of week is incorrect but the\n   date is correct, or vice versa.  Since it is not difficult to compute\n   the day of week from a date (see Appendix B), the day of week should\n   not be included in a date/time format.\n5.5. Simplicity\n   The complete set of date and time formats specified in ISO 8601\n   [ISO8601] is quite complex in an attempt to provide multiple\n\n[2] (rfc3339.pdf p.6) which were easier to generate (e.g. the format used by the C function\n   ctime).  For this reason, a balance must be struck between human\n   readability and interoperability.\n   Because no date and time format is readable according to the\n   conventions of all countries, Internet clients SHOULD be prepared to\n   transform dates into a display format suitable for the locality.\n   This may include translating UTC to local time.\n\n[3] (rfc3339.pdf p.6) the other hand, human readability sometimes results in\n   interoperability problems.  For example, the date format \"10/11/1996\"\n   is completely unsuitable for global interchange because it is\n   interpreted differently in different countries.  In addition, the\n   date format in [IMAIL] has resulted in interoperability problems when\n   people assumed any text string was permitted and translated the three\n   letter abbreviations to other languages or substituted date formats\n\n[4] (rfc3339.pdf p.1) 5.3. Rarely Used Options ................................... 7\n   5.4. Redundant Information ................................. 7\n   5.5. Simplicity ............................................ 7\n   5.6. Internet Date/Time Format ............................. 8\n   5.7. Restrictions .......................................... 9\n   5.8. Examples ............................................. 10\n   6. References ............................................. 10\n\n[5] (rfc3339.pdf p.7) RFC 3339       Date and Time on the Internet: Timestamps       July 2002\n5.3. Rarely Used Options\n   A format which includes rarely used options is likely to cause\n   interoperability problems.  This is because rarely used options are\n   less likely to be used in alpha or beta testing, so bugs in parsing\n   are less likely to be discovered.  Rarely used options should be made\n   mandatory or omitted for the sake of interoperability whenever\n   possible.",
+      "expected_doc": "rfc3339.pdf",
+      "expected_page": 7,
+      "answer": "The RFC advises against including the day of the week in a date/time format because it introduces the possibility that either the day of the week or the date could be incorrect while the other is correct [1]. Additionally, because the day of the week is not difficult to compute from a date, it is recommended that it not be included [1].",
+      "judge_raw": "yes",
+      "hit": true,
+      "evidence_found": true,
+      "must_include_ok": false,
+      "idk": false,
+      "faithful": "yes",
+      "error": null,
+      "attempts": {
+        "answer": 1,
+        "judge": 1
+      },
+      "latency_ms": 4972
+    }
+  ]
+}
