@@ -27,7 +27,7 @@ def _sources_payload(hits: list[Hit]) -> dict:
     return {
         "sources": [
             {
-                "id": number,  # the [n] used in the answer
+                "id": number,
                 "filename": hit.filename,
                 "page": hit.page,
                 "text": hit.text,
@@ -72,7 +72,7 @@ class AskStream:
 
     def _pieces(self) -> Iterator[str]:
         if not self._hits:
-            yield NO_ANSWER_MESSAGE  # the model is not called without sources
+            yield NO_ANSWER_MESSAGE
             return
         if self._first is not None:
             yield self._first
@@ -142,7 +142,6 @@ def start_ask(
     started = time.perf_counter()
     hits = retrieve(conn, embedder, question, k=k, min_score=min_score)
 
-    # The row exists before streaming starts, so a dropped connection still leaves a trace.
     row = conn.execute(
         "INSERT INTO queries (question) VALUES (%s) RETURNING id", (question,)
     ).fetchone()
@@ -154,7 +153,7 @@ def start_ask(
         system, user = build_prompt(question, hits)
         try:
             rest = iter(llm.stream(system, user))
-            first = next(rest, None)  # surfaces "every provider failed" now
+            first = next(rest, None)
         except LlmUnavailableError:
             _update_row(conn, query_id, None, _elapsed_ms(started), hits[0].score)
             raise

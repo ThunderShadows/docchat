@@ -17,14 +17,13 @@ function parseBlock(block: string): SseEvent | null {
   let event = 'message'
   const data: string[] = []
   for (const line of block.split('\n')) {
-    if (line === '' || line.startsWith(':')) continue // blank or comment
+    if (line === '' || line.startsWith(':')) continue
     const colon = line.indexOf(':')
     const field = colon === -1 ? line : line.slice(0, colon)
     let value = colon === -1 ? '' : line.slice(colon + 1)
-    if (value.startsWith(' ')) value = value.slice(1) // only one space is dropped
+    if (value.startsWith(' ')) value = value.slice(1)
     if (field === 'event') event = value
     else if (field === 'data') data.push(value)
-    // `id` and `retry` are not used by this app.
   }
   return data.length > 0 ? { event, data: data.join('\n') } : null
 }
@@ -39,11 +38,9 @@ export function createSseParser() {
   let buffer = ''
   return {
     push(chunk: string): SseEvent[] {
-      // Normalising the whole buffer (not just the chunk) joins a `\r` and a
-      // `\n` that arrived in different chunks.
       buffer = (buffer + chunk).replace(/\r\n/g, '\n')
       const blocks = buffer.split('\n\n')
-      buffer = blocks.pop() ?? '' // the last piece is not finished yet
+      buffer = blocks.pop() ?? ''
       const events: SseEvent[] = []
       for (const block of blocks) {
         const event = parseBlock(block)

@@ -148,8 +148,6 @@ def run_checks(conn: psycopg.Connection, *, require_tls: bool = True) -> list[Re
         return Result("server", True, f"PostgreSQL {version}")
 
     def tls() -> Result:
-        # Asked on the client side on purpose. Neon's proxy ends the TLS connection, so the
-        # server-side view (pg_stat_ssl) reports "off" even when the client link is encrypted.
         return tls_result(client_ssl_in_use(conn), require_tls)
 
     def pgvector() -> Result:

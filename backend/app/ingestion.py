@@ -49,7 +49,6 @@ def ingest_document(
 ) -> IngestResult:
     digest = hashlib.sha256(data).hexdigest()
 
-    # Cheap check first so a repeat upload never spends embedding quota.
     existing = _find_existing(conn, digest)
     if existing is not None:
         return existing
@@ -58,15 +57,13 @@ def ingest_document(
         pages = extract_pages(filename, data)
     except PyPdfError as exc:
         raise InvalidDocumentError("Could not read this PDF.") from exc
-    except ValueError as exc:  # unsupported type or non-UTF-8 text
+    except ValueError as exc:
         raise InvalidDocumentError(str(exc)) from exc
 
     chunks = chunk_pages(pages, chunk_size, chunk_overlap)
     if not chunks:
         raise InvalidDocumentError("No extractable text found in this file.")
 
-    # Embed BEFORE opening the transaction: a slow or failing Gemini call
-    # never holds a transaction open, and a failure saves nothing.
     vectors = embedder.embed_documents([c.text for c in chunks])
 
     file_type = PurePath(filename).suffix.lower().lstrip(".")
@@ -81,7 +78,6 @@ def ingest_document(
             (filename, file_type, len(pages), digest),
         ).fetchone()
         if row is None:
-            # Another request stored the same file while we were embedding.
             raced = _find_existing(conn, digest)
             assert raced is not None
             return raced

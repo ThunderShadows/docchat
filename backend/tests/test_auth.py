@@ -27,9 +27,6 @@ def set_auth(monkeypatch: pytest.MonkeyPatch, api_key: str, disabled: bool) -> N
     get_settings.cache_clear()
 
 
-# --- the key check -----------------------------------------------------------
-
-
 @pytest.mark.parametrize("method, path, kwargs", PROTECTED_REQUESTS)
 def test_missing_key_is_401(
     anon_client: TestClient, method: str, path: str, kwargs: dict
@@ -79,7 +76,6 @@ def test_health_stays_open_without_a_key(anon_client: TestClient) -> None:
 def test_key_is_checked_before_the_body_is_validated(
     anon_client: TestClient,
 ) -> None:
-    # Without the key a caller cannot learn the request schema from 422 errors.
     assert anon_client.post("/api/ask", json={}).status_code == 401
     keyed = anon_client.post("/api/ask", json={}, headers={"X-API-Key": TEST_API_KEY})
     assert keyed.status_code == 422
@@ -98,8 +94,6 @@ def test_rejected_requests_change_nothing(
 def test_every_api_operation_is_gated_and_only_health_is_open(
     anon_client: TestClient,
 ) -> None:
-    # Black-box guard (reads the OpenAPI schema, not FastAPI internals): a route
-    # added to `app` instead of the /api router shows up here as an open path.
     paths = app.openapi()["paths"]
     api_operations = [
         (method.upper(), path)
@@ -113,9 +107,6 @@ def test_every_api_operation_is_gated_and_only_health_is_open(
     assert [p for p in paths if not p.startswith("/api")] == ["/health"]
 
 
-# --- fail closed and the dev switch -------------------------------------------
-
-
 def test_empty_api_key_rejects_everything_even_an_empty_header(
     anon_client: TestClient, monkeypatch: pytest.MonkeyPatch
 ) -> None:
@@ -123,7 +114,7 @@ def test_empty_api_key_rejects_everything_even_an_empty_header(
 
     assert anon_client.get("/api/documents").status_code == 401
     empty = anon_client.get("/api/documents", headers={"X-API-Key": ""})
-    assert empty.status_code == 401  # "" == "" must not count as a match
+    assert empty.status_code == 401
 
 
 def test_auth_disabled_skips_the_check(
@@ -133,7 +124,7 @@ def test_auth_disabled_skips_the_check(
 
     assert anon_client.get("/api/documents").status_code == 200
     set_auth(monkeypatch, api_key=TEST_API_KEY, disabled=True)
-    assert anon_client.get("/api/documents").status_code == 200  # still no key sent
+    assert anon_client.get("/api/documents").status_code == 200
 
 
 def test_startup_warns_when_auth_is_disabled(
@@ -147,9 +138,6 @@ def test_startup_warns_when_auth_is_disabled(
         get_settings.cache_clear()
 
     assert "AUTH_DISABLED is true" in caplog.text
-
-
-# --- CORS ----------------------------------------------------------------------
 
 
 def test_the_allowed_origin_is_echoed_without_credentials(

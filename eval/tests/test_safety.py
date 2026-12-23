@@ -80,9 +80,6 @@ def base_settings(**overrides: Any) -> Settings:
     return Settings(_env_file=None, **{**values, **overrides})
 
 
-# --- the database URL guard -------------------------------------------------------
-
-
 def test_the_database_name_is_forced_and_everything_else_is_kept() -> None:
     assert eval_database_url(BASE_URL) == (
         f"postgresql://docchat:{PASSWORD}@localhost:5433/docchat_eval"
@@ -116,10 +113,10 @@ def test_local_urls_are_accepted(url: str, expected: str) -> None:
         f"postgresql://docchat:{PASSWORD}@10.0.0.5/docchat",
         f"postgresql://docchat:{PASSWORD}@0.0.0.0/docchat",
         f"postgresql://docchat:{PASSWORD}@localhost.evil.com/docchat",
-        f"postgresql://localhost:{PASSWORD}@evil.com/docchat",  # "localhost" is the user name
-        f"postgresql://docchat:{PASSWORD}@localhost,evil.com/docchat",  # libpq multi-host
-        f"postgresql://docchat:{PASSWORD}@%6cocalhost/docchat",  # percent-encoded host
-        f"postgresql://docchat:{PASSWORD}@/docchat",  # no host: a unix socket
+        f"postgresql://localhost:{PASSWORD}@evil.com/docchat",
+        f"postgresql://docchat:{PASSWORD}@localhost,evil.com/docchat",
+        f"postgresql://docchat:{PASSWORD}@%6cocalhost/docchat",
+        f"postgresql://docchat:{PASSWORD}@/docchat",
         f"postgresql:///docchat?host=/var/run/postgresql&password={PASSWORD}",
         f"postgresql://docchat:{PASSWORD}@localhost/docchat?host=evil.com",
         f"postgresql://docchat:{PASSWORD}@localhost/docchat?HOST=evil.com",
@@ -129,7 +126,7 @@ def test_local_urls_are_accepted(url: str, expected: str) -> None:
         f"mysql://docchat:{PASSWORD}@localhost/docchat",
         f"host=localhost dbname=docchat password={PASSWORD}",
         "",
-        f"postgresql://docchat:{PASSWORD}@[::1/docchat",  # unparsable
+        f"postgresql://docchat:{PASSWORD}@[::1/docchat",
     ],
 )
 def test_other_urls_are_refused_and_the_message_hides_the_password(url: str) -> None:
@@ -148,9 +145,6 @@ def test_database_label_has_no_credentials() -> None:
     assert database_label(BASE_URL) == ("docchat", "localhost:5433")
     assert database_label("postgresql://u:p@[::1]/x") == ("x", "[::1]:5432")
     assert PASSWORD not in "".join(database_label(BASE_URL))
-
-
-# --- connect_eval_db, with a fake connector ---------------------------------------
 
 
 class FakeResult:
@@ -213,9 +207,7 @@ def test_connect_uses_the_admin_database_only_to_look_and_returns_the_eval_conne
     assert eval_conn.url == eval_database_url(BASE_URL)
     assert conn is eval_conn and not conn.closed
     assert admin.closed
-    assert not any(
-        "CREATE" in s for s in admin.statements
-    )  # the database already exists
+    assert not any("CREATE" in s for s in admin.statements)
 
 
 def test_connect_creates_the_database_when_it_is_missing() -> None:
@@ -259,7 +251,7 @@ def test_connect_closes_the_admin_connection_even_when_it_fails() -> None:
     with pytest.raises(RuntimeError, match="boom"):
         connect_eval_db(BASE_URL, connect=connector)
     assert connector.conns[0].closed
-    assert len(connector.conns) == 1  # never went on to the eval connection
+    assert len(connector.conns) == 1
 
 
 def test_assert_eval_connection_accepts_only_the_eval_database() -> None:
@@ -267,9 +259,6 @@ def test_assert_eval_connection_accepts_only_the_eval_database() -> None:
     for other in ("docchat", "postgres", "docchat_test", ""):
         with pytest.raises(SafetyError, match="expected 'docchat_eval'"):
             safety.assert_eval_connection(FakeConn("u", True, other))
-
-
-# --- the forced settings ----------------------------------------------------------
 
 
 def test_constants_are_the_decided_ones() -> None:
@@ -308,9 +297,7 @@ def test_forced_values_override_a_hostile_base(size: int, overlap: int) -> None:
     assert settings.llm == "chain"
     assert settings.llm_chain == "gemini"
     assert settings.grok_api_key == ""
-    assert (
-        settings.gemini_api_key == GEMINI_KEY
-    )  # secrets and model names come from the base
+    assert settings.gemini_api_key == GEMINI_KEY
 
 
 def test_a_hostile_environment_cannot_reach_grok(
@@ -331,7 +318,6 @@ def test_a_hostile_environment_cannot_reach_grok(
         monkeypatch.setenv(name, value)
 
     base = Settings(_env_file=None)
-    # the base really is hostile: the app's own chain would call Grok first
     assert get_llm(base).provider_names == ["grok", "gemini"]
 
     settings = build_eval_settings(base, 500)
@@ -392,16 +378,13 @@ def test_assert_gemini_only() -> None:
     gemini_only = get_llm(build_eval_settings(base_settings(), 500))
     assert_gemini_only(gemini_only)
     with pytest.raises(SafetyError, match="grok"):
-        assert_gemini_only(get_llm(base_settings()))  # grok first, then gemini
+        assert_gemini_only(get_llm(base_settings()))
     with pytest.raises(SafetyError):
         assert_gemini_only(get_llm(base_settings(llm_chain="gemini,grok")))
     with pytest.raises(SafetyError):
-        assert_gemini_only(FakeLlm())  # cannot be verified, so refused
+        assert_gemini_only(FakeLlm())
     with pytest.raises(SafetyError):
         assert_gemini_only(None)
-
-
-# --- loading the documents --------------------------------------------------------
 
 
 def fake_docs(tmp_path: Path, pdf_pages: int = 3) -> tuple[Path, tuple[Source, ...]]:
@@ -484,15 +467,9 @@ def test_load_documents_with_the_real_pins_refuses_an_empty_folder(
         load_documents(tmp_path)
 
 
-# --- the plan ---------------------------------------------------------------------
-
-SMALL = ["alpha beta gamma. " * 20]  # 360 characters
-MEDIUM = [
-    "".join(f"Sentence number {i} says hello. " for i in range(40))
-]  # 1,230 characters
-BIG = [
-    "".join(f"Sentence number {i} says hello. " for i in range(900))
-]  # 28,690 characters
+SMALL = ["alpha beta gamma. " * 20]
+MEDIUM = ["".join(f"Sentence number {i} says hello. " for i in range(40))]
+BIG = ["".join(f"Sentence number {i} says hello. " for i in range(900))]
 
 
 def docs() -> list[DocInfo]:
@@ -510,7 +487,6 @@ def make_plan(size: int = 500, questions: int = 20, **kwargs: Any) -> safety.Pla
 
 def test_plan_counts_chunks_and_embedding_requests_exactly_at_500() -> None:
     plan = make_plan(500)
-    # chunk counts were computed once with the app's chunker; 20 texts go in one request
     assert [(d.name, d.chunks, d.embed_requests) for d in plan.docs] == [
         ("small.txt", 1, 1),
         ("medium.txt", 3, 1),
@@ -542,9 +518,8 @@ def test_plan_pacing_numbers() -> None:
     )
     assert sum(d.chars for d in plan.docs) == expected_chars > 0
     assert plan.est_tokens == expected_chars // 4
-    # 6 requests, no pause before the first: 5 pauses of 20 s
     assert plan.ingest_pause_seconds == 100
-    assert make_plan(800).ingest_pause_seconds == 4 * 20  # 5 requests
+    assert make_plan(800).ingest_pause_seconds == 4 * 20
     one = dataclasses.replace(plan, docs=(DocPlan("a.txt", "x", 3, 1),))
     assert one.ingest_pause_seconds == 0
     assert dataclasses.replace(plan, docs=()).ingest_pause_seconds == 0
@@ -553,8 +528,8 @@ def test_plan_pacing_numbers() -> None:
 def test_plan_chat_pacing_numbers() -> None:
     plan = make_plan(500)
     assert plan.chat_gap == 6
-    assert plan.chat_calls_total_max == 40  # 20 answers + 20 judge calls
-    assert plan.chat_pause_seconds_max == 39 * 6  # none before the first call
+    assert plan.chat_calls_total_max == 40
+    assert plan.chat_pause_seconds_max == 39 * 6
     assert make_plan(500, questions=1).chat_pause_seconds_max == 6
     assert dataclasses.replace(plan, questions=0).chat_pause_seconds_max == 0
 
@@ -596,24 +571,21 @@ def test_plan_refuses_settings_that_are_not_an_eval_run() -> None:
     for reason, settings in bad.items():
         with pytest.raises(SafetyError):
             plan_run(settings, docs(), 20, "j")
-        assert reason  # (the loop variable names the case in a failure)
+        assert reason
     with pytest.raises(SafetyError, match="no questions"):
         plan_run(good, docs(), 0, "j")
 
 
 def test_the_cap_refuses_a_bigger_plan_and_allows_an_equal_one() -> None:
-    plan = make_plan(500)  # 66 calls at most
-    enforce_cap(plan)  # default cap 150
+    plan = make_plan(500)
+    enforce_cap(plan)
     enforce_cap(plan, plan.total_calls_max)
     with pytest.raises(SafetyError, match="up to 66 API calls.*cap of 65"):
         enforce_cap(plan, plan.total_calls_max - 1)
     with pytest.raises(SafetyError, match="at least 1"):
         enforce_cap(plan, 0)
     with pytest.raises(SafetyError):
-        enforce_cap(make_plan(500, questions=60))  # 6 + 180 = 186 > 150
-
-
-# --- the printout -----------------------------------------------------------------
+        enforce_cap(make_plan(500, questions=60))
 
 
 def test_the_printout_shows_the_whole_plan() -> None:
@@ -628,7 +600,7 @@ def test_the_printout_shows_the_whole_plan() -> None:
         "500 characters, overlap 50",
         "top 5, minimum score 0.55",
         "small.txt",
-        "aaaaaaaaaaaa...",  # first 12 characters of the document hash
+        "aaaaaaaaaaaa...",
         "64 chunks, 4 embedding request(s)",
         "document embeddings   6 requests (68 texts, up to 20 per request)",
         "question embeddings   20",
@@ -672,16 +644,11 @@ def test_the_printout_mentions_an_ignored_grok_key_only_when_there_was_one() -> 
 
 
 def test_the_printout_flags_a_pdf_that_differs_from_the_recorded_build() -> None:
-    assert "differs from the recorded build" in format_plan(
-        make_plan(500)
-    )  # hash "ccc..."
+    assert "differs from the recorded build" in format_plan(make_plan(500))
     recorded = docs()
     recorded[2] = DocInfo("rfc3339.pdf", fetch_docs.KNOWN_PDF_SHA256, b"", BIG)
     plan = plan_run(build_eval_settings(base_settings(), 500), recorded, 20, "j")
     assert "differs from the recorded build" not in format_plan(plan)
-
-
-# --- the confirmation -------------------------------------------------------------
 
 
 def never_asked(prompt: str) -> str:
@@ -715,12 +682,11 @@ def test_end_of_input_does_not_start() -> None:
 
 
 def test_the_worst_case_of_the_retries_is_worked_out_from_the_plan() -> None:
-    plan = make_plan(500)  # 20 questions: 20 answers + 20 judge calls
+    plan = make_plan(500)
     assert plan.retry_attempts == 2 and plan.retry_wait == 15
-    assert plan.retry_calls_max == 80  # (20 + 20) calls, 2 more tries each
-    assert plan.retry_wait_minutes_max == 20.0  # 80 waits of 15 s
+    assert plan.retry_calls_max == 80
+    assert plan.retry_wait_minutes_max == 20.0
     small = make_plan(500, questions=3)
     assert small.retry_calls_max == 12 and small.retry_wait_minutes_max == 3.0
-    # the cap still checks the planned calls only (the retries happen only after an error)
     assert plan.total_calls_max == 66
     safety.enforce_cap(plan, 66)

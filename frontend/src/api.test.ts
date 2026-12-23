@@ -83,7 +83,7 @@ function lastCall(): { url: string; init: RequestInit; headers: Headers } {
 beforeEach(() => {
   vi.stubGlobal('localStorage', memoryStorage())
   vi.stubGlobal('fetch', fetchMock)
-  vi.stubEnv('VITE_API_URL', `${BASE}/`) // the trailing slash must not double up
+  vi.stubEnv('VITE_API_URL', `${BASE}/`)
 })
 
 afterEach(() => {
@@ -253,7 +253,7 @@ describe('waking the server banner', () => {
     await vi.advanceTimersByTimeAsync(WAKING_DELAY_MS)
     first.respond(json(STATS))
     await one
-    expect(isWaking()).toBe(true) // the second one is still waiting
+    expect(isWaking()).toBe(true)
 
     second.respond(json(STATS))
     await two
@@ -276,7 +276,7 @@ describe('requests', () => {
     expect(init.method).toBe('POST')
     expect(init.body).toBeInstanceOf(FormData)
     expect((init.body as FormData).get('file')).toBeInstanceOf(File)
-    expect(headers.has('Content-Type')).toBe(false) // the browser adds the boundary
+    expect(headers.has('Content-Type')).toBe(false)
   })
 
   it('posts a vote to the feedback route', async () => {
@@ -303,7 +303,7 @@ describe('askStream', () => {
 
   it('yields typed events, sends the key and question, and skips unknown events', async () => {
     setApiKey('k')
-    fetchMock.mockResolvedValue(textStream(STREAM, [20, 75, 140])) // cuts mid-event
+    fetchMock.mockResolvedValue(textStream(STREAM, [20, 75, 140]))
 
     const events: AskEvent[] = []
     for await (const event of askStream('What?')) events.push(event)
@@ -350,7 +350,7 @@ describe('checkApiKey', () => {
     const { url, headers } = lastCall()
     expect(url).toBe(`${BASE}/api/stats`)
     expect(headers.get('X-API-Key')).toBe('typed-key')
-    expect(getApiKey()).toBe('old-key') // saving is the caller's decision
+    expect(getApiKey()).toBe('old-key')
   })
 
   it('rejects with a 401 ApiError when the key is not accepted', async () => {

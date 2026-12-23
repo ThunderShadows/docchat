@@ -29,7 +29,7 @@ import _backend_path  # noqa: F401  (side effect: backend/ on sys.path)
 
 from app.ask import NO_ANSWER_MESSAGE
 
-RETRIEVAL_K = 5  # hit@5
+RETRIEVAL_K = 5
 
 Verdict = Literal["yes", "no", "unparsed"]
 
@@ -46,13 +46,11 @@ class HitLike(Protocol):
 @dataclass(frozen=True)
 class QuestionResult:
     id: int
-    hit: bool  # hit@5 as defined in the module docstring
-    evidence_found: (
-        bool  # diagnostic: evidence phrase in a chunk of the document, any page
-    )
+    hit: bool
+    evidence_found: bool
     must_include_ok: bool
     idk: bool
-    faithful: Verdict | None  # None: not judged (idk, no judge reply, or an error)
+    faithful: Verdict | None
     error: bool = False
 
 
@@ -126,7 +124,6 @@ def score_question(
     """Score one question. `answer` may be '' (and `judge_reply` None) if the call failed."""
     hit, evidence_found = is_hit(hits, question)
     idk = is_no_answer(answer)
-    # A refusal never counts as containing the facts, whatever the items are.
     matched = (not idk) and must_include_ok(answer, question["must_include"])
     faithful: Verdict | None = None
     if not idk and not error and judge_reply is not None:

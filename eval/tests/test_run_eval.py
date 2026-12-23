@@ -41,7 +41,7 @@ from app.embeddings import EmbeddingRateLimitError
 from app.llm import RATE_LIMITED_MESSAGE, UNAVAILABLE_MESSAGE, LlmUnavailableError
 from app.retrieval import Hit
 
-PASSWORD = "docchat"  # the local development database's own credentials
+PASSWORD = "docchat"
 GEMINI_KEY = "gem-fake-key"
 GROK_KEY = "xai-fake-key"
 BASE_URL = f"postgresql://docchat:{PASSWORD}@localhost:5433/docchat"
@@ -74,9 +74,6 @@ def isolated(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setattr(urllib.request, "urlopen", blocked)
     for name in ENV_NAMES:
         monkeypatch.delenv(name, raising=False)
-
-
-# --- fakes ------------------------------------------------------------------------
 
 
 class WordEmbedder:
@@ -175,8 +172,6 @@ class Clock:
         return datetime(2026, 12, 21, 10, 0, self.ticks, tzinfo=UTC)
 
 
-# --- a tiny corpus and golden set -------------------------------------------------
-
 NOTES = "Maximum line length is seventy nine characters.\n"
 PDF_PAGES = [
     "Capital letters mean timestamp separator.",
@@ -266,9 +261,6 @@ def make_run(
     )
 
 
-# --- the happy path ---------------------------------------------------------------
-
-
 def test_a_complete_run_scores_saves_and_copies_to_last_run(
     tmp_path: Path, conn: Any
 ) -> None:
@@ -298,8 +290,6 @@ def test_a_complete_run_scores_saves_and_copies_to_last_run(
     assert metrics["hit_rate_at_5"] == pytest.approx(2 / 3)
     assert metrics["faithfulness"] == 1.0
 
-    # calls: one embedding per question (the second retrieval reuses it), a model and a judge
-    # call only where the app had sources to answer from
     assert run["calls"] == {"query_embeddings": 3, "answers": 2, "judge": 2}
     assert len(embedder.queries) == 3 and len(llm.calls) == 2 and len(judge.calls) == 2
 
@@ -366,9 +356,7 @@ def test_each_question_keeps_what_is_needed_to_audit_it(
     }  # fmt: skip
     assert first["attempts"] == {"answer": 1, "judge": 1}
     assert first["answer"] == "The limit is seventy nine characters [1]."
-    assert (
-        first["judge_raw"] == "yes." and first["faithful"] == "yes"
-    )  # raw reply is saved
+    assert first["judge_raw"] == "yes." and first["faithful"] == "yes"
     assert first["hit"] and first["must_include_ok"] and first["error"] is None
     assert isinstance(first["latency_ms"], int)
 
@@ -380,7 +368,6 @@ def test_each_question_keeps_what_is_needed_to_audit_it(
     assert len(top["snippet"]) <= run_eval.SNIPPET_CHARS
     assert first["context"].startswith("[1] (notes.txt p.1) Maximum line length")
 
-    # the judge saw exactly the context the answering model saw
     assert first["context"] in llm.calls[0][1]
     assert (
         first["context"] in judge.calls[0][1] and first["answer"] in judge.calls[0][1]
@@ -392,7 +379,6 @@ def test_each_question_keeps_what_is_needed_to_audit_it(
         and second["retrieved"][0]["page"] == 2
     )
 
-    # nothing matched: the app's "I don't know" path, so no model call and no judge call
     assert third["idk"] and third["context"] is None and third["judge_raw"] is None
     assert (
         third["faithful"] is None and not third["hit"] and not third["must_include_ok"]
@@ -405,8 +391,8 @@ def test_chunks_below_the_minimum_score_are_kept_in_the_file_with_their_raw_scor
 ) -> None:
     run = make_run(tmp_path, conn).run
     third = run["questions"][2]["retrieved"]
-    assert third  # something was retrieved...
-    assert all(0.0 <= entry["score"] < 0.55 for entry in third)  # ...but filtered out
+    assert third
+    assert all(0.0 <= entry["score"] < 0.55 for entry in third)
     assert all(isinstance(entry["score"], float) for entry in third)
 
 
@@ -426,9 +412,7 @@ def test_the_run_resets_the_schema_so_an_earlier_run_leaves_nothing_behind(
     make_run(tmp_path, conn)
     make_run(tmp_path, conn)
     assert conn.execute("SELECT count(*) FROM documents").fetchone()[0] == 2
-    assert (
-        conn.execute("SELECT count(*) FROM queries").fetchone()[0] == 3
-    )  # asked this run
+    assert conn.execute("SELECT count(*) FROM queries").fetchone()[0] == 3
     assert conn.execute("SELECT current_database()").fetchone()[0] == "docchat_eval"
 
 
@@ -437,9 +421,6 @@ def test_the_run_file_holds_no_secret(tmp_path: Path, conn: Any) -> None:
     text = outcome.path.read_text(encoding="utf-8")
     for secret in (GEMINI_KEY, GROK_KEY, "postgresql://", "password"):
         assert secret not in text
-
-
-# --- judge replies and ordinary failures ------------------------------------------
 
 
 def test_judge_verdicts_are_parsed_strictly_and_counted(
@@ -453,9 +434,7 @@ def test_judge_verdicts_are_parsed_strictly_and_counted(
         1,
         1,
     )
-    assert (
-        metrics["faithfulness"] == 0.0
-    )  # one judged "no", the unparsed one is left out
+    assert metrics["faithfulness"] == 0.0
     assert [q["judge_raw"] for q in run["questions"][:2]] == ["no", "I think so"]
     assert [q["faithful"] for q in run["questions"][:2]] == ["no", "unparsed"]
 
@@ -477,7 +456,7 @@ def test_an_answer_that_fails_for_another_reason_is_an_error_and_the_run_goes_on
         and first["faithful"] is None
         and not first["must_include_ok"]
     )
-    assert len(judge.calls) == 1  # the failed answer was not judged; question 2 was
+    assert len(judge.calls) == 1
     assert run["metrics"]["faithfulness"] == 1.0
 
 
@@ -506,7 +485,7 @@ def test_a_model_that_writes_the_refusal_itself_is_not_judged(
     run = make_run(tmp_path, conn, llm=llm, judge=judge).run
     first = run["questions"][0]
     assert first["idk"] and first["judge_raw"] is None and first["faithful"] is None
-    assert len(judge.calls) == 1  # only question 2
+    assert len(judge.calls) == 1
     assert run["metrics"]["idk"] == 2 and run["metrics"]["faithful_yes"] == 1
 
 
@@ -530,7 +509,7 @@ def test_an_answer_that_breaks_mid_stream_is_an_error_and_is_not_judged(
     first = run["questions"][0]
     assert run["complete"] and first["error"] == "The answer was interrupted."
     assert first["answer"] and first["judge_raw"] is None and first["faithful"] is None
-    assert len(judge.calls) == 1  # only question 2
+    assert len(judge.calls) == 1
 
 
 def test_a_right_chunk_that_the_minimum_score_filters_out_is_a_miss(
@@ -545,9 +524,7 @@ def test_a_right_chunk_that_the_minimum_score_filters_out_is_a_miss(
         and 0 < top["score"] < 0.55
         and top["kept"] is False
     )
-    assert (
-        question["hit"] is False and question["evidence_found"] is False
-    )  # as in the live app
+    assert question["hit"] is False and question["evidence_found"] is False
     assert question["idk"] is True and question["context"] is None
 
 
@@ -558,12 +535,7 @@ def test_retrieved_entries_are_shortened_and_keep_six_decimals_of_score() -> Non
     assert entry["score"] == 0.123457 and entry["kept"] is True and entry["page"] == 3
     assert run_eval._retrieved_entry(hit, 0.2)["kept"] is False
     at_limit = Hit(1, 1, "a.txt", 1, "t", 0.55)
-    assert (
-        run_eval._retrieved_entry(at_limit, 0.55)["kept"] is True
-    )  # at the minimum is kept
-
-
-# --- the 429 path: stop at the first one, save a partial run ----------------------
+    assert run_eval._retrieved_entry(at_limit, 0.55)["kept"] is True
 
 
 def assert_partial(outcome: run_eval.RunOutcome, stage: str, question_id: Any) -> None:
@@ -574,10 +546,8 @@ def assert_partial(outcome: run_eval.RunOutcome, stage: str, question_id: Any) -
         and run["stopped"]["question_id"] == question_id
     )
     saved = json.loads(outcome.path.read_text(encoding="utf-8"))
-    assert saved == run  # the partial run is saved, marked incomplete
-    assert run["metrics"]["questions"] == len(
-        run["questions"]
-    )  # only finished questions count
+    assert saved == run
+    assert run["metrics"]["questions"] == len(run["questions"])
 
 
 def test_the_first_answer_429_stops_the_run_and_keeps_what_was_done(
@@ -593,11 +563,8 @@ def test_the_first_answer_429_stops_the_run_and_keeps_what_was_done(
         outcome.run["metrics"]["questions"] == 1
         and outcome.run["metrics"]["faithful_yes"] == 1
     )
-    assert (
-        len(embedder.queries) == 2 and len(llm.calls) == 2
-    )  # question 3 was never started
+    assert len(embedder.queries) == 2 and len(llm.calls) == 2
     assert len(judge.calls) == 1
-    # a partial run never replaces the last good one
     assert (
         tmp_path / "last_run.json"
     ).read_text() == '{"from": "an earlier good run"}\n'
@@ -606,9 +573,7 @@ def test_the_first_answer_429_stops_the_run_and_keeps_what_was_done(
 def test_a_429_inside_the_answer_stream_also_stops_the_run(
     tmp_path: Path, conn: Any
 ) -> None:
-    llm = ScriptedLlm(
-        stream_failure_at=2
-    )  # first token is sent, then the rate limit hits
+    llm = ScriptedLlm(stream_failure_at=2)
     outcome = make_run(tmp_path, conn, llm=llm)
     assert_partial(outcome, "answer", 2)
     assert [q["id"] for q in outcome.run["questions"]] == [1]
@@ -633,7 +598,7 @@ def test_a_429_from_the_judge_stops_the_run_and_drops_that_question(
     outcome = make_run(tmp_path, conn, llm=llm, judge=judge)
     assert_partial(outcome, "judge", 2)
     assert [q["id"] for q in outcome.run["questions"]] == [1]
-    assert len(llm.calls) == 2 and len(judge.calls) == 2  # question 3 never started
+    assert len(llm.calls) == 2 and len(judge.calls) == 2
 
 
 def test_a_429_while_ingesting_saves_a_run_with_no_questions(
@@ -644,7 +609,7 @@ def test_a_429_while_ingesting_saves_a_run_with_no_questions(
 
     assert_partial(outcome, "ingest", None)
     assert outcome.run["questions"] == [] and outcome.run["metrics"]["questions"] == 0
-    assert outcome.run["metrics"]["hit_rate_at_5"] is None  # no questions: not 0
+    assert outcome.run["metrics"]["hit_rate_at_5"] is None
     assert embedder.queries == [] and llm.calls == [] and judge.calls == []
     assert not (tmp_path / "last_run.json").exists()
     assert [d["name"] for d in outcome.run["dataset"]["documents"]] == [
@@ -663,9 +628,6 @@ def test_an_unexpected_error_while_ingesting_is_not_hidden(
     with pytest.raises(RuntimeError, match="disk on fire"):
         make_run(tmp_path, conn, embedder=Broken())
     assert not (tmp_path / "runs").exists()
-
-
-# --- helpers ----------------------------------------------------------------------
 
 
 def test_is_rate_limit_knows_the_three_kinds_of_429() -> None:
@@ -711,7 +673,7 @@ def test_reset_schema_refuses_any_database_but_docchat_eval() -> None:
     other = OtherDatabase()
     with pytest.raises(SafetyError, match="expected 'docchat_eval'"):
         reset_schema(other)
-    assert not any("DROP" in s for s in other.statements)  # nothing was dropped
+    assert not any("DROP" in s for s in other.statements)
 
 
 def test_write_run_leaves_last_run_alone_when_none_is_given(tmp_path: Path) -> None:
@@ -723,9 +685,6 @@ def test_write_run_leaves_last_run_alone_when_none_is_given(tmp_path: Path) -> N
     )
     write_run({"run_id": "r2"}, tmp_path / "runs", last)
     assert json.loads(last.read_text()) == {"run_id": "r2"}
-
-
-# --- the golden file --------------------------------------------------------------
 
 
 def test_the_real_golden_file_loads_and_its_documents_are_known() -> None:
@@ -747,9 +706,6 @@ def test_golden_problems_are_refused(tmp_path: Path) -> None:
     empty.write_text("\n")
     with pytest.raises(SafetyError, match="no questions"):
         load_golden(empty)
-
-
-# --- the judge client -------------------------------------------------------------
 
 
 class FakeGenaiClient:
@@ -813,9 +769,6 @@ def test_the_judge_prompt_asks_for_yes_or_no_and_carries_context_and_answer() ->
         "yes or no",
     ):
         assert part in user
-
-
-# --- the command line -------------------------------------------------------------
 
 
 class FakeTime:
@@ -1045,9 +998,6 @@ def test_the_script_runs_directly_without_the_test_setup(tmp_path: Path) -> None
     assert "--chunk-size" in done.stdout and "--plan" in done.stdout
 
 
-# --- the pacing -------------------------------------------------------------------
-
-
 class RecordingInner:
     """Records every embed_documents call; can refuse (429) on the nth one."""
 
@@ -1074,9 +1024,9 @@ def test_documents_go_in_batches_of_20_with_a_pause_between_batches() -> None:
     vectors = paced.embed_documents(texts)
 
     assert [len(b) for b in inner.batches] == [20, 20, 5]
-    assert [t for b in inner.batches for t in b] == texts  # nothing lost, same order
-    assert vectors == [[float(len(t))] for t in texts]  # vectors line up with the texts
-    assert sleeps == [20, 20]  # none before the first batch
+    assert [t for b in inner.batches for t in b] == texts
+    assert vectors == [[float(len(t))] for t in texts]
+    assert sleeps == [20, 20]
 
 
 def test_exact_multiples_and_small_inputs_make_no_extra_batch_or_pause() -> None:
@@ -1090,8 +1040,8 @@ def test_exact_multiples_and_small_inputs_make_no_extra_batch_or_pause() -> None
 def test_the_pause_also_comes_between_two_documents() -> None:
     inner, sleeps = RecordingInner(), []
     paced = run_eval.PacedEmbedder(inner, sleep=sleeps.append)
-    paced.embed_documents(["a"] * 3)  # document one: one batch
-    paced.embed_documents(["b"] * 3)  # document two: one batch, after a pause
+    paced.embed_documents(["a"] * 3)
+    paced.embed_documents(["b"] * 3)
     paced.embed_documents(["c"] * 3)
     assert len(inner.batches) == 3 and sleeps == [20, 20]
     assert paced.batches_sent == 3
@@ -1109,10 +1059,8 @@ def test_a_429_stops_at_once_with_no_retry_and_no_further_pause() -> None:
     paced = run_eval.PacedEmbedder(inner, sleep=sleeps.append)
     with pytest.raises(EmbeddingRateLimitError):
         paced.embed_documents(["a"] * 70)
-    assert (
-        len(inner.batches) == 2
-    )  # the refused batch was not repeated, the rest not sent
-    assert sleeps == [20]  # only the pause before the refused batch
+    assert len(inner.batches) == 2
+    assert sleeps == [20]
 
 
 def test_the_batch_size_and_pause_can_be_set_and_are_checked() -> None:
@@ -1148,8 +1096,6 @@ def test_main_paces_the_real_embedder_and_never_sleeps_for_real_in_tests(
     rec = Recorder()
     code, lines = rec.run(tmp_path, "--chunk-size", "500", "--yes")
     assert code == 0
-    # two documents = two embedding batches = one 20 s pause; then the chat calls (answer,
-    # judge, answer, judge; the third question is the app's "I don't know", no call) 6 s apart
     assert rec.sleeps == [20, 6, 6, 6]
     assert any("pausing 20 s" in line for line in lines)
 
@@ -1160,26 +1106,21 @@ def test_a_429_while_pacing_in_main_still_gives_a_partial_run(
     rec = Recorder()
     rec.make_embedder = lambda settings: WordEmbedder(fail_documents=True)  # type: ignore[method-assign]
     code, lines = rec.run(tmp_path, "--chunk-size", "500", "--yes")
-    assert (
-        code == 3 and rec.sleeps == []
-    )  # refused on the very first batch: no pause, no retry
+    assert code == 3 and rec.sleeps == []
     assert "stopped at ingest (rate limit)" in "\n".join(lines)
-
-
-# --- the chat pacing --------------------------------------------------------------
 
 
 def test_the_chat_pacer_spaces_calls_by_the_gap_and_never_waits_for_the_first() -> None:
     clock = FakeTime()
     pacer = run_eval.ChatPacer(6, sleep=clock.sleep, clock=clock.now)
-    pacer.wait()  # first call: no wait
+    pacer.wait()
     assert clock.sleeps == []
-    pacer.wait()  # straight after: waits the whole gap
-    assert clock.sleeps == [6]
-    clock.advance(10)  # more than the gap has passed: no wait
     pacer.wait()
     assert clock.sleeps == [6]
-    clock.advance(4)  # 4 s passed: waits only the remaining 2 s
+    clock.advance(10)
+    pacer.wait()
+    assert clock.sleeps == [6]
+    clock.advance(4)
     pacer.wait()
     assert clock.sleeps == [6, 2]
     assert pacer.calls == 4
@@ -1189,9 +1130,9 @@ def test_the_chat_pacer_measures_from_the_start_of_the_previous_call() -> None:
     clock = FakeTime()
     pacer = run_eval.ChatPacer(6, sleep=clock.sleep, clock=clock.now)
     pacer.wait()
-    clock.advance(2.5)  # the first call itself took 2.5 s
+    clock.advance(2.5)
     pacer.wait()
-    assert clock.sleeps == [3.5]  # start to start: 6 - 2.5
+    assert clock.sleeps == [3.5]
 
 
 def test_the_chat_pacer_defaults_and_checks() -> None:
@@ -1233,7 +1174,7 @@ def test_the_paced_llm_waits_before_the_model_is_called_and_passes_everything_th
     assert llm.provider_names == ["gemini"]
     assert list(llm.stream("s", "u")) == ["a ", "b"]
     assert list(llm.stream("s", "u")) == ["a ", "b"]
-    assert events == ["llm", "wait", "llm"]  # the second call waited first
+    assert events == ["llm", "wait", "llm"]
 
 
 def test_the_paced_llm_lets_a_429_through_without_retrying() -> None:
@@ -1272,24 +1213,20 @@ def test_answers_and_judge_calls_share_one_gap() -> None:
     pacer = run_eval.ChatPacer(6, sleep=clock.sleep, clock=clock.now)
     llm = run_eval.PacedLlm(OrderLlm(events), pacer)
     judge = run_eval.PacedJudge(FakeJudge("yes"), pacer)
-    list(llm.stream("s", "u"))  # answer
-    judge.verdict("s", "u")  # judge: 6 s after the answer, not a fresh clock
-    list(llm.stream("s", "u"))  # next answer: 6 s after the judge
+    list(llm.stream("s", "u"))
+    judge.verdict("s", "u")
+    list(llm.stream("s", "u"))
     assert clock.sleeps == [6, 6] and pacer.calls == 3
 
 
 def test_a_chat_429_in_main_stops_with_no_retry_and_no_extra_wait(
     tmp_path: Path, conn: Any
 ) -> None:
-    llm = ScriptedLlm(fail_at=2)  # question 2's answer is refused
+    llm = ScriptedLlm(fail_at=2)
     rec = Recorder(llm=llm)
     code, _ = rec.run(tmp_path, "--chunk-size", "500", "--yes")
-    assert code == 3 and len(llm.calls) == 2  # the refused call was not repeated
-    # 20 s embedding pause, then answer 1, judge 1 (6 s), answer 2 (6 s): refused, stop
+    assert code == 3 and len(llm.calls) == 2
     assert rec.sleeps == [20, 6, 6]
-
-
-# --- the time limits --------------------------------------------------------------
 
 
 def alarm_is_idle() -> bool:
@@ -1320,7 +1257,7 @@ def test_time_limit_interrupts_a_read_that_waits_on_a_silent_socket() -> None:
     quiet, _other = socket.socketpair()
     try:
         with pytest.raises(run_eval.StepTimeout), run_eval.time_limit(0.2):
-            quiet.recv(1)  # blocks, like waiting for response headers
+            quiet.recv(1)
     finally:
         quiet.close()
         _other.close()
@@ -1427,14 +1364,12 @@ def test_an_answer_that_hangs_is_recorded_as_an_error_and_the_run_goes_on(
     assert run["metrics"]["errors"] == 1
     assert first["error"] == "answer: StepTimeout: timed out after 0.4 s"
     assert first["answer"] == "" and first["judge_raw"] is None
-    assert (
-        first["must_include_ok"] is False and first["hit"] is True
-    )  # retrieval had worked
+    assert first["must_include_ok"] is False and first["hit"] is True
     assert (
         run["questions"][1]["error"] is None
         and run["questions"][1]["faithful"] == "yes"
     )
-    assert len(judge.calls) == 1  # the timed-out answer was not judged
+    assert len(judge.calls) == 1
     assert alarm_is_idle()
 
 
@@ -1463,13 +1398,12 @@ def test_a_question_embedding_that_hangs_is_an_error_at_the_retrieval_stage(
         and first["error"] == "retrieval: StepTimeout: timed out after 0.4 s"
     )
     assert "retrieved" not in first and outcome.run["metrics"]["errors"] == 1
-    assert not first["hit"]  # an errored question is a miss
+    assert not first["hit"]
 
 
 def test_each_question_has_its_own_time_budget(tmp_path: Path, conn: Any) -> None:
     llm = HangingLlm(hang_at=1)
     outcome = run_with_limits(tmp_path, conn, llm=llm, question_timeout=0.4)
-    # question 1 timed out, yet question 2 still got its full budget and finished normally
     assert [q["error"] is None for q in outcome.run["questions"]] == [False, True, True]
 
 
@@ -1494,9 +1428,6 @@ def test_an_ingest_that_hangs_stops_the_run_and_saves_a_partial_file(
     assert llm.calls == [] and alarm_is_idle()
 
 
-# --- the run file is written as the run goes --------------------------------------
-
-
 def on_disk(tmp_path: Path) -> dict[str, Any]:
     (path,) = list((tmp_path / "runs").glob("*.json"))
     return json.loads(path.read_text(encoding="utf-8"))
@@ -1509,7 +1440,7 @@ def test_the_run_file_exists_after_ingest_and_grows_after_every_question(
 
     class SpyEmbedder(WordEmbedder):
         def embed_query(self, text: str) -> list[float]:
-            seen.append(snapshot_now())  # the file as it is when a question starts
+            seen.append(snapshot_now())
             return super().embed_query(text)
 
     def snapshot_now() -> tuple[int, bool, Any]:
@@ -1517,7 +1448,6 @@ def test_the_run_file_exists_after_ingest_and_grows_after_every_question(
         return len(run["questions"]), run["complete"], run["finished_at"]
 
     outcome = run_with_limits(tmp_path, conn, embedder=SpyEmbedder())
-    # before question 1: ingest done, no questions; then 1, then 2 questions on disk
     assert seen == [(0, False, None), (1, False, None), (2, False, None)]
     final = on_disk(tmp_path)
     assert (
@@ -1552,7 +1482,7 @@ def test_ctrl_c_saves_the_partial_run_marked_interrupted_and_stops(
         "question_id": 2,
         "message": "interrupted",
     }
-    assert [q["id"] for q in saved["questions"]] == [1]  # question 1 was kept
+    assert [q["id"] for q in saved["questions"]] == [1]
     assert not (tmp_path / "last_run.json").exists() and alarm_is_idle()
 
 
@@ -1570,9 +1500,6 @@ def test_ctrl_c_during_ingest_saves_a_file_too(tmp_path: Path, conn: Any) -> Non
         "message": "interrupted",
     }
     assert saved["questions"] == []
-
-
-# --- live output ------------------------------------------------------------------
 
 
 def test_each_log_line_is_flushed_at_once(monkeypatch: pytest.MonkeyPatch) -> None:
@@ -1628,8 +1555,6 @@ def test_the_command_line_entry_is_line_buffered_and_turns_sigterm_into_a_save(
     assert run_eval._cli() == 130
     assert "partial run file was saved" in capsys.readouterr().err
 
-
-# --- server errors are tried again; a 429 never is -----------------------------------
 
 BUSY = LlmUnavailableError(UNAVAILABLE_MESSAGE)
 
@@ -1750,7 +1675,7 @@ def test_attempt_with_retries_gives_each_try_its_own_time_limit_and_waits_outsid
     outcomes = iter([BUSY, "fine"])
 
     def slowish() -> str:
-        time.sleep(0.3)  # each try is under the 0.4 s limit; both together are not
+        time.sleep(0.3)
         value = next(outcomes)
         if isinstance(value, Exception):
             raise value
@@ -1777,13 +1702,11 @@ def test_an_answer_that_fails_twice_with_a_server_error_is_tried_again(
     assert first["attempts"] == {"answer": 3, "judge": 1}
     assert [q["attempts"] for q in run["questions"][1:]] == [
         {"answer": 1, "judge": 1},
-        {"answer": 1, "judge": 0},  # question 3 has no kept chunk: no model call at all
+        {"answer": 1, "judge": 0},
     ]
     assert clock.sleeps == [15, 15]
     assert run["metrics"]["errors"] == 0 and outcome.clean
-    assert (
-        run["calls"]["answers"] == len(llm.calls) == 4
-    )  # every try is a real model call
+    assert run["calls"]["answers"] == len(llm.calls) == 4
     assert run["calls"]["judge"] == len(judge.calls) == 2
     assert any("trying again in 15 s (try 2 of 3)" in line for line in logs)
     assert any("trying again in 15 s (try 3 of 3)" in line for line in logs)
@@ -1801,9 +1724,9 @@ def test_an_answer_that_keeps_failing_is_an_error_after_three_tries(
     assert first["error"].startswith("answer: LlmUnavailableError: ")
     assert first["attempts"] == {"answer": 3, "judge": 0}
     assert first["answer"] == "" and first["judge_raw"] is None
-    assert first["must_include_ok"] is False  # an errored question is a miss
-    assert clock.sleeps == [15, 15]  # no wait after the last try
-    assert len(judge.calls) == 1  # only question 2 was judged
+    assert first["must_include_ok"] is False
+    assert clock.sleeps == [15, 15]
+    assert len(judge.calls) == 1
 
 
 def test_a_judge_call_that_fails_with_a_server_error_is_tried_again(
@@ -1909,9 +1832,6 @@ def test_the_number_of_extra_tries_and_the_wait_come_from_the_plan(
     assert outcome.run["questions"][0]["attempts"]["answer"] == 1 and clock.sleeps == []
 
 
-# --- last_run.json only takes a run with no errors ---------------------------------------
-
-
 def test_a_finished_run_with_an_errored_question_does_not_replace_last_run(
     tmp_path: Path, conn: Any
 ) -> None:
@@ -1925,7 +1845,7 @@ def test_a_finished_run_with_an_errored_question_does_not_replace_last_run(
     )
     assert last_run.read_text(encoding="utf-8") == '{"keep": "the earlier good run"}\n'
     saved = json.loads(outcome.path.read_text(encoding="utf-8"))
-    assert saved["complete"] is True and saved == outcome.run  # still saved in runs/
+    assert saved["complete"] is True and saved == outcome.run
 
 
 def test_a_finished_run_without_errors_still_replaces_last_run(
@@ -1950,10 +1870,10 @@ def test_the_summary_says_why_last_run_was_not_updated(
 ) -> None:
     rec = Recorder(llm=ScriptedLlm(fail_on=(1, 2, 3), failure=BUSY))
     code, lines = rec.run(tmp_path, "--chunk-size", "500", "--yes")
-    assert code == 0  # the run finished
+    assert code == 0
     assert lines[-1].endswith("(last_run.json not changed: 1 question(s) had errors)")
     assert not (tmp_path / "last_run.json").exists()
-    assert rec.sleeps.count(15) == 2  # main hands its sleep to the retries
+    assert rec.sleeps.count(15) == 2
 
 
 def test_the_summary_for_a_clean_run_mentions_last_run(

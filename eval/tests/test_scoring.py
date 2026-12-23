@@ -64,9 +64,6 @@ def result(**overrides: object) -> QuestionResult:
     return QuestionResult(**{**base, **overrides})  # type: ignore[arg-type]
 
 
-# --- normalize and must_include ---------------------------------------------------
-
-
 def test_normalize_lowercases_and_collapses_whitespace() -> None:
     assert normalize("  The  UTC\n offset\t00:00 ") == "the utc offset 00:00"
 
@@ -74,8 +71,8 @@ def test_normalize_lowercases_and_collapses_whitespace() -> None:
 def test_must_include_all_items_are_required() -> None:
     items = [["00:00"], ["utc"]]
     assert must_include_ok("A UTC offset of 00:00", items)
-    assert not must_include_ok("A UTC offset", items)  # first item missing
-    assert not must_include_ok("an offset of 00:00", items)  # second item missing
+    assert not must_include_ok("A UTC offset", items)
+    assert not must_include_ok("an offset of 00:00", items)
 
 
 def test_must_include_one_alternative_per_item_is_enough() -> None:
@@ -96,7 +93,6 @@ def test_must_include_accepts_a_plain_string_item() -> None:
 
 
 def test_must_include_matches_inside_words() -> None:
-    # "separat" is deliberately a stem (separates, separated, separator)
     assert must_include_ok("The T separates the date from the time", [["separat"]])
 
 
@@ -113,9 +109,6 @@ def test_an_item_with_no_alternatives_never_matches() -> None:
     assert not must_include_ok("anything", [[]])
 
 
-# --- "I don't know" ----------------------------------------------------------------
-
-
 def test_idk_is_exactly_the_apps_fixed_message() -> None:
     assert is_no_answer(NO_ANSWER_MESSAGE)
     assert is_no_answer(f"  {NO_ANSWER_MESSAGE}\n")
@@ -127,9 +120,6 @@ def test_a_model_written_refusal_is_not_idk() -> None:
     assert not is_no_answer(NO_ANSWER_MESSAGE + " Please try another question.")
     assert not is_no_answer("Sorry. " + NO_ANSWER_MESSAGE)
     assert not is_no_answer("")
-
-
-# --- judge reply -------------------------------------------------------------------
 
 
 @pytest.mark.parametrize(
@@ -170,16 +160,11 @@ def test_judge_reply_anything_else_is_unparsed(raw: str) -> None:
     assert parse_judge_reply(raw) == "unparsed"
 
 
-# --- hit@5 -------------------------------------------------------------------------
-
-
 def test_pdf_hit_needs_the_right_document_and_page() -> None:
     q = pdf_question(page=3)
     assert is_hit([FakeHit("rfc3339.pdf", 3, "unrelated text")], q)[0]
-    assert not is_hit([FakeHit("rfc3339.pdf", 4, "unrelated text")], q)[0]  # wrong page
-    assert not is_hit([FakeHit("pep-0008.txt", 3, "unrelated text")], q)[
-        0
-    ]  # wrong document
+    assert not is_hit([FakeHit("rfc3339.pdf", 4, "unrelated text")], q)[0]
+    assert not is_hit([FakeHit("pep-0008.txt", 3, "unrelated text")], q)[0]
     assert not is_hit([], q)[0]
 
 
@@ -198,14 +183,12 @@ def test_text_hit_needs_the_evidence_phrase_in_a_chunk_of_the_document() -> None
     other_chunk = FakeHit(
         "pep-0008.txt", 1, "Spaces are the preferred indentation method."
     )
-    assert is_hit([other_chunk], q) == (False, False)  # right document, wrong chunk
+    assert is_hit([other_chunk], q) == (False, False)
     wrong_doc = FakeHit("rfc3339.pdf", 1, good.text)
     assert is_hit([wrong_doc], q) == (False, False)
 
 
 def test_evidence_found_ignores_the_page_for_pdfs() -> None:
-    # right document, wrong page, evidence phrase present: a miss, but the page-independent
-    # diagnostic is true
     wrong_page = FakeHit("rfc3339.pdf", 9, "a UTC offset ... denotes a UTC offset")
     assert is_hit([wrong_page], pdf_question(page=3)) == (False, True)
 
@@ -219,18 +202,14 @@ def test_only_the_first_five_chunks_count() -> None:
     q = pdf_question(page=3)
     filler = [FakeHit("rfc3339.pdf", 1, "x") for _ in range(5)]
     right = FakeHit("rfc3339.pdf", 3, "y")
-    assert not is_hit(filler + [right], q)[0]  # the right chunk is 6th
-    assert is_hit(filler[:4] + [right], q)[0]  # 5th
+    assert not is_hit(filler + [right], q)[0]
+    assert is_hit(filler[:4] + [right], q)[0]
     assert is_hit(filler + [right], q, k=6)[0]
 
 
 def test_a_chunk_filtered_out_by_the_minimum_score_is_simply_a_miss() -> None:
-    # the app drops weak hits before the eval sees them: no chunks, no hit
     assert is_hit([], pdf_question()) == (False, False)
     assert is_hit([], text_question()) == (False, False)
-
-
-# --- one question ------------------------------------------------------------------
 
 
 def test_a_good_answer_scores_everything() -> None:
@@ -251,8 +230,8 @@ def test_an_idk_answer_is_a_must_include_miss_and_is_not_judged() -> None:
     scored = score_question(pdf_question(), hits, NO_ANSWER_MESSAGE, "yes")
     assert scored.idk
     assert not scored.must_include_ok
-    assert scored.faithful is None  # even though a judge reply was given
-    assert scored.hit  # retrieval is scored on its own
+    assert scored.faithful is None
+    assert scored.hit
 
 
 def test_an_idk_answer_fails_must_include_even_if_the_items_are_in_the_message() -> (
@@ -261,7 +240,7 @@ def test_an_idk_answer_fails_must_include_even_if_the_items_are_in_the_message()
     q = {
         **text_question(),
         "must_include": [["know"], ["documents"]],
-    }  # both in the message
+    }
     assert not score_question(q, [], NO_ANSWER_MESSAGE).must_include_ok
 
 
@@ -290,12 +269,9 @@ def test_an_errored_question_is_a_miss_and_not_judged() -> None:
     assert scored.faithful is None
 
 
-# --- the run summary ---------------------------------------------------------------
-
-
 def test_summarize_rates_and_counts() -> None:
     results = [
-        result(id=1),  # hit, ok, yes
+        result(id=1),
         result(id=2, hit=False, faithful="no"),
         result(id=3, must_include_ok=False, faithful="yes"),
         result(id=4, idk=True, hit=True, must_include_ok=False, faithful=None),
@@ -305,14 +281,14 @@ def test_summarize_rates_and_counts() -> None:
     assert m["hits"] == 3 and m["hit_rate_at_5"] == 3 / 4
     assert m["must_include_ok"] == 2 and m["must_include_rate"] == 2 / 4
     assert (m["faithful_yes"], m["faithful_no"]) == (2, 1)
-    assert m["faithfulness"] == 2 / 3  # idk excluded from the denominator
+    assert m["faithfulness"] == 2 / 3
     assert m["idk"] == 1 and m["unparsed"] == 0 and m["errors"] == 0
 
 
 def test_unparsed_is_counted_but_not_in_the_faithfulness_rate() -> None:
     m = summarize([result(faithful="yes"), result(id=2, faithful="unparsed")])
     assert m["unparsed"] == 1
-    assert m["faithfulness"] == 1.0  # 1 / (1 + 0), not 1 / 2
+    assert m["faithfulness"] == 1.0
 
 
 def test_idk_rows_never_enter_the_faithfulness_rate_even_if_marked() -> None:
@@ -325,7 +301,7 @@ def test_idk_rows_never_enter_the_faithfulness_rate_even_if_marked() -> None:
 def test_zero_judged_answers_gives_none_not_zero() -> None:
     m = summarize([result(idk=True, faithful=None), result(id=2, faithful="unparsed")])
     assert m["faithfulness"] is None
-    assert m["hit_rate_at_5"] == 1.0  # still over all questions
+    assert m["hit_rate_at_5"] == 1.0
 
 
 def test_all_no_gives_a_real_zero() -> None:
@@ -349,9 +325,6 @@ def test_no_questions_gives_none_rates() -> None:
     assert m["questions"] == 0
     assert m["hit_rate_at_5"] is None and m["must_include_rate"] is None
     assert m["faithfulness"] is None
-
-
-# --- the golden file against these rules -------------------------------------------
 
 
 def golden() -> list[dict]:
@@ -378,9 +351,7 @@ def test_golden_file_matches_what_scoring_expects() -> None:
         assert "\n" not in r["evidence"]
         assert 1 <= len(r["must_include"]) <= 3
         for item in r["must_include"]:
-            assert item and all(
-                a and a == a.lower() for a in item
-            )  # normalize() lowercases
+            assert item and all(a and a == a.lower() for a in item)
 
 
 def test_known_limit_of_question_14_a_bare_t_is_not_enough() -> None:

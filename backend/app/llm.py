@@ -145,8 +145,6 @@ class GeminiLlm:
         timeout_seconds: float = 30.0,
     ) -> None:
         self._model = model
-        # The SDK takes milliseconds. The timeout applies to each wait for the server (the
-        # first byte, and each gap between chunks), not to the whole answer.
         self._client = client or genai.Client(
             api_key=api_key,
             http_options=genai_types.HttpOptions(timeout=int(timeout_seconds * 1000)),
@@ -170,8 +168,6 @@ class GeminiLlm:
                 retryable=_is_retryable(exc.code),
             ) from exc
         except (httpx.TransportError, httpx2.TransportError) as exc:
-            # google-genai raises its network errors (timeouts, refused connections) from the
-            # `httpx2` package, which is not a subclass of httpx's classes: catch both.
             raise ProviderError(self.name, type(exc).__name__, retryable=True) from exc
 
 
@@ -219,9 +215,9 @@ class FallbackLlm:
                     if exc.retryable and attempt < self._retries:
                         self._sleep(self._retry_delay * 2**attempt)
                         continue
-                    break  # next provider
+                    break
                 if first is None:
-                    return  # the provider answered with nothing
+                    return
                 yield first
                 try:
                     yield from pieces

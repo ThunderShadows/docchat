@@ -23,21 +23,18 @@ from pathlib import Path
 
 DOCS_DIR = Path(__file__).resolve().parent / "docs"
 
-REPORTLAB_VERSION = "5.1.3"  # keep equal to eval/requirements.txt
+REPORTLAB_VERSION = "5.1.3"
 EXPECTED_RFC_PAGES = 18
-# sha256 of the PDF built with REPORTLAB_VERSION (checked 2026-12-21). Informational:
-# a different value means another tool version, which each run file records.
 KNOWN_PDF_SHA256 = "c54aaadd10c8591729a5f8a4ed20c3710a5dccd6b487cc960373e26b502fc9c0"
 
 
 @dataclass(frozen=True)
 class Source:
-    name: str  # file name inside eval/docs/
+    name: str
     url: str
     sha256: str
 
 
-# PEP 8 is pinned to a commit, not a branch, so the bytes cannot move (public domain).
 PEP8 = Source(
     name="pep-0008.txt",
     url=(
@@ -46,7 +43,6 @@ PEP8 = Source(
     ),
     sha256="6028935c6cb2c674d5f4d512c7ba6ce2923713b1c47ce1a78adc690db817fc5d",
 )
-# RFCs do not change once published; the copyright notice allows copies and derivatives.
 RFC3339 = Source(
     name="rfc3339.txt",
     url="https://www.rfc-editor.org/rfc/rfc3339.txt",
@@ -163,7 +159,7 @@ def main() -> int:
     except HashMismatch as error:
         print(f"STOPPED, nothing written:\n{error}", file=sys.stderr)
         return 1
-    except OSError as error:  # network errors (URLError) are OSError subclasses
+    except OSError as error:
         print(f"STOPPED, download failed, nothing written: {error}", file=sys.stderr)
         return 1
 

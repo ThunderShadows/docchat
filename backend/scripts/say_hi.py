@@ -24,7 +24,7 @@ def main() -> int:
     if args.fake:
         llm = FakeLlm()
     else:
-        from app.config import get_settings  # only load .env for a real run
+        from app.config import get_settings
 
         llm = get_llm(get_settings())
 

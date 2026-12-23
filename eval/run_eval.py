@@ -80,8 +80,8 @@ RUNS_DIR = EVAL_DIR / "runs"
 LAST_RUN_PATH = EVAL_DIR / "last_run.json"
 
 SNIPPET_CHARS = 200
-SCORE_DECIMALS = 6  # raw cosine scores are kept to 6 places in the run file
-ANSWER_TEMPERATURE = "provider default (not set)"  # the app does not set one (ADR 0024)
+SCORE_DECIMALS = 6
+ANSWER_TEMPERATURE = "provider default (not set)"
 JUDGE_TEMPERATURE = 0
 
 JUDGE_SYSTEM = (
@@ -93,9 +93,6 @@ JUDGE_SYSTEM = (
 )
 
 
-# --- the judge --------------------------------------------------------------------
-
-
 class JudgeRateLimitError(Exception):
     """The judge call was rejected with a 429."""
 
@@ -105,7 +102,7 @@ class JudgeError(Exception):
 
     def __init__(self, message: str, status: int | None = None) -> None:
         super().__init__(message)
-        self.status = status  # the HTTP status, when there was one
+        self.status = status
 
 
 class Judge(Protocol):
@@ -144,9 +141,6 @@ class GeminiJudge:
                 raise JudgeRateLimitError("judge: HTTP 429") from exc
             raise JudgeError(f"judge: HTTP {exc.code}", status=exc.code) from exc
         return response.text or ""
-
-
-# --- small helpers ----------------------------------------------------------------
 
 
 def is_rate_limit(error: BaseException) -> bool:
@@ -422,7 +416,7 @@ def reset_schema(conn: Any, migration: Path = MIGRATION) -> None:
 class AppAnswer:
     text: str
     latency_ms: int | None
-    error: str | None  # an "error" event from the stream, if any
+    error: str | None
 
 
 def _parse_event(text: str) -> tuple[str, dict[str, Any]]:
@@ -454,12 +448,9 @@ def ask_through_app(
             latency_ms = data.get("latency_ms")
         elif event == "error":
             error = data.get("message", "error")
-    if error == RATE_LIMITED_MESSAGE:  # a 429 that surfaced inside the stream
+    if error == RATE_LIMITED_MESSAGE:
         raise LlmUnavailableError(error, rate_limited=True)
     return AppAnswer("".join(tokens), latency_ms, error)
-
-
-# --- one run ----------------------------------------------------------------------
 
 
 @dataclass(frozen=True)
@@ -467,7 +458,7 @@ class RunOutcome:
     run: dict[str, Any]
     path: Path
     complete: bool
-    clean: bool = False  # complete, with no errored question: copied to last_run.json
+    clean: bool = False
 
 
 def _retrieved_entry(hit: Any, min_score: float) -> dict[str, Any]:
@@ -612,7 +603,6 @@ def run_evaluation(
                     record["context"] = format_sources(kept) if kept else None
 
                 where["stage"] = "answer"
-                # no kept chunk means no model call (the app's idk path)
                 answered = attempt_with_retries(
                     _counted(
                         functools.partial(
@@ -758,9 +748,6 @@ def _atomic_write(path: Path, text: str) -> None:
     temporary = path.with_name(path.name + ".tmp")
     temporary.write_text(text, encoding="utf-8")
     os.replace(temporary, path)
-
-
-# --- the command line -------------------------------------------------------------
 
 
 def format_summary(run: dict[str, Any]) -> str:

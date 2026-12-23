@@ -32,7 +32,7 @@ def require_api_key(
     elif x_api_key is not None and secrets.compare_digest(
         x_api_key.encode(), expected.encode()
     ):
-        return  # constant-time comparison; bytes so non-ASCII input cannot raise
+        return
 
     raise HTTPException(
         status_code=401,

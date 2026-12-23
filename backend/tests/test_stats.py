@@ -36,9 +36,6 @@ def feedback(client: TestClient, query_id: int | str, body: dict):
     return client.post(f"/api/queries/{query_id}/feedback", json=body)
 
 
-# --- feedback --------------------------------------------------------------------
-
-
 @pytest.mark.parametrize("vote", [1, -1])
 def test_feedback_sets_thumbs(
     client: TestClient, db: psycopg.Connection, vote: int
@@ -60,11 +57,9 @@ def test_the_last_vote_wins(client: TestClient, db: psycopg.Connection) -> None:
     assert thumbs_of(db, query_id) == 1
     feedback(client, query_id, {"thumbs": -1})
     assert thumbs_of(db, query_id) == -1
-    assert (
-        feedback(client, query_id, {"thumbs": -1}).status_code == 200
-    )  # repeat is fine
+    assert feedback(client, query_id, {"thumbs": -1}).status_code == 200
     assert thumbs_of(db, query_id) == -1
-    assert thumbs_of(db, other_id) is None  # only the addressed row changes
+    assert thumbs_of(db, other_id) is None
 
 
 def test_feedback_for_an_unknown_id_is_404_and_changes_nothing(
@@ -76,7 +71,7 @@ def test_feedback_for_an_unknown_id_is_404_and_changes_nothing(
 
     assert response.status_code == 404
     assert response.json() == {"detail": "Query not found."}
-    assert db.execute("SELECT count(*) FROM queries").fetchone()[0] == 1  # no new row
+    assert db.execute("SELECT count(*) FROM queries").fetchone()[0] == 1
     assert thumbs_of(db, existing_id) is None
 
 
@@ -87,7 +82,7 @@ def test_feedback_for_an_unknown_id_is_404_and_changes_nothing(
         {"thumbs": 2},
         {"thumbs": -2},
         {"thumbs": "1"},
-        {"thumbs": True},  # JSON true must not count as 1
+        {"thumbs": True},
         {"thumbs": False},
         {"thumbs": 1.0},
         {"thumbs": 1.5},
@@ -126,9 +121,6 @@ def test_an_invalid_id_is_422_not_a_server_error(
     assert feedback(client, bad_id, {"thumbs": 1}).status_code == 422
 
 
-# --- stats -----------------------------------------------------------------------
-
-
 def test_stats_on_an_empty_database(client: TestClient) -> None:
     response = client.get("/api/stats")
 
@@ -139,17 +131,17 @@ def test_stats_on_an_empty_database(client: TestClient) -> None:
 def test_stats_with_mixed_null_rows(client: TestClient, db: psycopg.Connection) -> None:
     add_query(db, latency_ms=100, top_score=0.8, thumbs=1)
     add_query(db, latency_ms=200, top_score=0.6, thumbs=-1)
-    add_query(db, latency_ms=400, top_score=None, thumbs=None)  # filtered question
-    add_query(db, latency_ms=None, top_score=0.7, thumbs=1)  # stream never finished
+    add_query(db, latency_ms=400, top_score=None, thumbs=None)
+    add_query(db, latency_ms=None, top_score=0.7, thumbs=1)
     add_query(db, latency_ms=300, top_score=None, thumbs=None)
-    add_query(db)  # nothing recorded at all
+    add_query(db)
 
     stats = client.get("/api/stats").json()
 
-    assert stats["count"] == 6  # every row counts
-    assert stats["median_latency_ms"] == 250.0  # median of 100, 200, 300, 400
-    assert stats["avg_top_score"] == pytest.approx(0.7, abs=1e-4)  # 0.8, 0.6, 0.7
-    assert stats["thumbs_up_rate"] == pytest.approx(2 / 3, abs=1e-4)  # 2 up of 3 votes
+    assert stats["count"] == 6
+    assert stats["median_latency_ms"] == 250.0
+    assert stats["avg_top_score"] == pytest.approx(0.7, abs=1e-4)
+    assert stats["thumbs_up_rate"] == pytest.approx(2 / 3, abs=1e-4)
 
 
 def test_the_median_of_an_odd_number_of_latencies_is_the_middle_value(
@@ -168,7 +160,7 @@ def test_no_votes_means_a_null_rate_but_all_down_votes_mean_zero(
 
     unvoted = client.get("/api/stats").json()
     assert unvoted["count"] == 1
-    assert unvoted["thumbs_up_rate"] is None  # unknown, not 0
+    assert unvoted["thumbs_up_rate"] is None
 
     add_query(db, thumbs=-1)
     assert client.get("/api/stats").json()["thumbs_up_rate"] == 0.0
@@ -183,7 +175,6 @@ def test_rows_with_only_nulls_leave_the_averages_null(
 
 
 def test_feedback_shows_up_in_stats_after_a_real_ask(client: TestClient) -> None:
-    # No documents, so this takes the "I don't know" path: no model call needed.
     ask = client.post("/api/ask", json={"question": "Anything?"})
     query_id = parse_sse(ask.text)[-1][1]["query_id"]
 
@@ -192,11 +183,8 @@ def test_feedback_shows_up_in_stats_after_a_real_ask(client: TestClient) -> None
     stats = client.get("/api/stats").json()
     assert stats["count"] == 1
     assert stats["thumbs_up_rate"] == 1.0
-    assert stats["avg_top_score"] is None  # nothing cleared the threshold
+    assert stats["avg_top_score"] is None
     assert stats["median_latency_ms"] is not None
-
-
-# --- the API key -----------------------------------------------------------------
 
 
 @pytest.mark.parametrize("headers", [{}, {"X-API-Key": "wrong"}])

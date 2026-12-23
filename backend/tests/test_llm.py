@@ -33,9 +33,6 @@ def test_guard_pytest_uses_the_fake_llm() -> None:
     assert isinstance(get_llm(get_settings()), FakeLlm)
 
 
-# --- FakeLlm ---------------------------------------------------------------
-
-
 def test_fake_streams_the_reply_in_pieces_and_records_the_prompt() -> None:
     llm = FakeLlm("Hi there, nice to meet you")
 
@@ -46,13 +43,10 @@ def test_fake_streams_the_reply_in_pieces_and_records_the_prompt() -> None:
     assert llm.calls == [("be brief", "Say hi in 5 words")]
 
 
-# --- OpenAI-compatible provider (Grok) --------------------------------------
-
-
 def sse(*pieces: str) -> bytes:
-    events = [{"choices": [{"delta": {"role": "assistant"}}]}]  # role only, no text
+    events = [{"choices": [{"delta": {"role": "assistant"}}]}]
     events += [{"choices": [{"delta": {"content": p}}]} for p in pieces]
-    events.append({"choices": []})  # e.g. a final usage chunk
+    events.append({"choices": []})
     body = "".join(f"data: {json.dumps(e)}\n\n" for e in events)
     return (body + "data: [DONE]\n\n").encode()
 
@@ -115,9 +109,6 @@ def test_openai_compat_network_errors_are_retryable() -> None:
     assert caught.value.status is None
 
 
-# --- Gemini provider --------------------------------------------------------
-
-
 class StubModels:
     def __init__(self, chunks=(), error: Exception | None = None) -> None:
         self.chunks = chunks
@@ -150,7 +141,7 @@ def test_gemini_streams_text_and_passes_model_and_system_prompt() -> None:
 
     text = "".join(gemini(models).stream("sys prompt", "user prompt"))
 
-    assert text == "Hi there"  # chunks without text are skipped
+    assert text == "Hi there"
     assert models.kwargs["model"] == "gemini-test"
     assert models.kwargs["contents"] == "user prompt"
     assert models.kwargs["config"].system_instruction == "sys prompt"
@@ -165,9 +156,6 @@ def test_gemini_api_errors_become_provider_errors(code: int, retryable: bool) ->
 
     assert caught.value.status == code
     assert caught.value.retryable is retryable
-
-
-# --- FallbackLlm: retry, backoff, fall through -------------------------------
 
 
 def err(status: int) -> ProviderError:
@@ -277,7 +265,7 @@ def test_a_break_after_the_first_token_is_reported_and_not_retried() -> None:
     received: list[str] = []
 
     with pytest.raises(LlmUnavailableError) as caught:
-        received.extend(llm.stream("s", "u"))  # keeps pieces seen before the error
+        received.extend(llm.stream("s", "u"))
 
     assert received == ["Hel"]
     assert str(caught.value) == INTERRUPTED_MESSAGE
@@ -294,9 +282,6 @@ def test_an_empty_reply_is_not_an_error() -> None:
 def test_a_chain_needs_at_least_one_provider() -> None:
     with pytest.raises(ValueError):
         FallbackLlm([])
-
-
-# --- get_llm -----------------------------------------------------------------
 
 
 def make_settings(**overrides: object) -> Settings:
@@ -338,13 +323,10 @@ def test_get_llm_returns_the_fake_when_asked() -> None:
     assert isinstance(get_llm(settings), FakeLlm)
 
 
-# --- Gemini chat timeout (ADR 0030) --------------------------------------------
-
-
 @pytest.mark.parametrize(
     "error",
     [
-        httpx2.ReadTimeout("slow"),  # what google-genai really raises
+        httpx2.ReadTimeout("slow"),
         httpx2.ConnectError("refused"),
         httpx.ReadTimeout("slow"),
     ],
@@ -421,7 +403,7 @@ def test_the_timeout_setting_reaches_the_client_and_the_chain_fails_fast(
     with pytest.raises(LlmUnavailableError) as caught:
         list(get_llm(settings).stream("s", "u"))
 
-    assert time.perf_counter() - started < 5  # two timed-out tries, then the message
+    assert time.perf_counter() - started < 5
     assert str(caught.value) == UNAVAILABLE_MESSAGE
     assert caught.value.rate_limited is False
 

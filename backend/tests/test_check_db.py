@@ -20,9 +20,6 @@ NEON_URL = (
 DIRECT_URL = NEON_URL.replace("-pooler", "")
 
 
-# --- the connection string ------------------------------------------------------------
-
-
 def test_a_hosted_url_with_sslmode_require_is_accepted() -> None:
     info = check_db.validate_url(NEON_URL)
     assert info["host"].endswith(".neon.tech") and info["sslmode"] == "require"
@@ -79,9 +76,6 @@ def test_scrub_removes_the_url_and_the_password() -> None:
     assert PASSWORD not in cleaned and "neon.tech" not in cleaned and "***" in cleaned
 
 
-# --- where the string comes from ------------------------------------------------------
-
-
 def test_the_environment_wins_over_the_env_file(tmp_path: Path) -> None:
     env_file = tmp_path / ".env"
     env_file.write_text(f"{check_db.ENV_VAR}=from-the-file\n", encoding="utf-8")
@@ -102,9 +96,6 @@ def test_the_app_database_url_is_never_used(tmp_path: Path) -> None:
     env = {"DATABASE_URL": "postgresql://docchat:docchat@localhost:5433/docchat"}
     with pytest.raises(check_db.CheckError, match="NEON_DATABASE_URL is not set"):
         check_db.load_url(env, tmp_path / "missing.env")
-
-
-# --- connecting ------------------------------------------------------------------------
 
 
 def test_the_connection_is_read_only(test_db_url: str) -> None:
@@ -177,15 +168,12 @@ def test_connect_passes_a_timeout(test_db_url: str) -> None:
     assert seen == [{"connect_timeout": 7}]
 
 
-# --- the checks -------------------------------------------------------------------------
-
-
 def test_tls_result_follows_what_libpq_reports() -> None:
     on = check_db.tls_result(True, True)
     assert on.ok is True and on.detail.startswith("the connection is encrypted")
     off = check_db.tls_result(False, True)
     assert off.ok is False and "NOT encrypted" in off.detail
-    assert check_db.tls_result(False, False).ok is True  # local runs only
+    assert check_db.tls_result(False, False).ok is True
 
 
 def test_tls_is_judged_on_the_client_side_not_by_pg_stat_ssl(
@@ -203,8 +191,8 @@ def test_tls_is_judged_on_the_client_side_not_by_pg_stat_ssl(
     finally:
         conn.rollback()
         conn.close()
-    assert server_view is False  # the server side really says "off" here
-    assert results["TLS"].ok is True  # and the check still passes, as it must on Neon
+    assert server_view is False
+    assert results["TLS"].ok is True
 
 
 def test_every_check_passes_on_the_migrated_database(test_db_url: str) -> None:
@@ -240,19 +228,19 @@ def test_tls_is_required_by_default(test_db_url: str) -> None:
 def test_an_unmigrated_database_fails_the_right_checks_and_keeps_going(
     test_db_url: str,
 ) -> None:
-    empty_url = make_conninfo(test_db_url, dbname="postgres")  # no vector, no tables
+    empty_url = make_conninfo(test_db_url, dbname="postgres")
     conn, _, _ = check_db.connect_readonly(empty_url)
     try:
         results = {r.name: r for r in check_db.run_checks(conn, require_tls=False)}
     finally:
         conn.rollback()
         conn.close()
-    assert len(results) == 6  # one failure did not stop the later checks
+    assert len(results) == 6
     assert results["server"].ok and results["TLS"].ok
     assert not results["pgvector"].ok and "not installed" in results["pgvector"].detail
     assert not results["tables"].ok and "run the migration" in results["tables"].detail
     assert not results["HNSW index"].ok and "not found" in results["HNSW index"].detail
-    assert not results["vector query"].ok  # the vector type does not exist here
+    assert not results["vector query"].ok
     assert 'type "vector" does not exist' in results["vector query"].detail
 
 
@@ -272,9 +260,6 @@ def test_a_missing_table_is_named(test_db_url: str) -> None:
     finally:
         conn.execute("ALTER TABLE queries_hidden RENAME TO queries")
         conn.close()
-
-
-# --- the whole command -------------------------------------------------------------------
 
 
 def run_main(
@@ -324,16 +309,14 @@ def test_main_runs_the_checks_and_prints_no_secret(
     tmp_path: Path, test_db_url: str
 ) -> None:
     def connect(url: str, **kwargs: Any) -> psycopg.Connection:
-        assert url == NEON_URL  # the string from the environment is what gets used
+        assert url == NEON_URL
         return psycopg.connect(test_db_url, **kwargs)
 
     with psycopg.connect(test_db_url) as probe:
         encrypted = probe.pgconn.ssl_in_use
     code, lines = run_main({check_db.ENV_VAR: NEON_URL}, tmp_path, connect=connect)
     text = "\n".join(lines)
-    assert code == (
-        0 if encrypted else 1
-    )  # only the TLS line can fail on the local server
+    assert code == (0 if encrypted else 1)
     assert lines[0] == (
         "Checking a pooled endpoint on ap-southeast-1.aws.neon.tech, database docchat, "
         "role owner, sslmode=require"

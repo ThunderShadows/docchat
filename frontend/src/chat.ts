@@ -1,8 +1,6 @@
 /** Pure chat logic: citation parsing and the message reducer (easy to unit-test). */
 import type { AskEvent, Source, Thumbs } from './api.ts'
 
-// ---- Citations ----------------------------------------------------------------
-
 export type Segment =
   | { type: 'text'; text: string }
   | { type: 'cite'; n: number }
@@ -21,7 +19,7 @@ export function splitCitations(
   let last = 0
   for (const match of text.matchAll(/\[(\d{1,3})\]/g)) {
     const n = Number(match[1])
-    if (!valid.has(n)) continue // not a known source: leave it in the text
+    if (!valid.has(n)) continue
     plain += text.slice(last, match.index)
     if (plain !== '') segments.push({ type: 'text', text: plain })
     plain = ''
@@ -32,8 +30,6 @@ export function splitCitations(
   if (plain !== '') segments.push({ type: 'text', text: plain })
   return segments
 }
-
-// ---- Messages -----------------------------------------------------------------
 
 export type MessageStatus = 'streaming' | 'done' | 'error' | 'stopped'
 
@@ -53,8 +49,8 @@ export type ChatAction =
   | { type: 'ask'; id: number; question: string }
   | { type: 'event'; id: number; event: AskEvent }
   | { type: 'fail'; id: number; message: string }
-  | { type: 'finish'; id: number } // the stream ended
-  | { type: 'stop'; id: number } // the user cancelled
+  | { type: 'finish'; id: number }
+  | { type: 'stop'; id: number }
   | { type: 'discard'; id: number }
   | { type: 'vote'; id: number; thumbs: Thumbs }
   | { type: 'vote-failed'; id: number; previous: Thumbs | null; message: string }
@@ -126,7 +122,6 @@ export function chatReducer(
         error: action.message,
       }))
     case 'finish':
-      // A stream that ends without a done event was cut off.
       return change(state, action.id, (m) =>
         m.status === 'streaming'
           ? { status: 'error', error: INTERRUPTED_MESSAGE }
