@@ -1,25 +1,125 @@
 # DocChat
 
-Chat with your own PDF, `.txt` and `.md` documents: upload files, ask questions, get streamed answers with citations. Built with FastAPI, Postgres + pgvector and React.
+[![CI](https://github.com/ThunderShadows/docchat/actions/workflows/ci.yml/badge.svg)](https://github.com/ThunderShadows/docchat/actions/workflows/ci.yml)
 
-> Work in progress. Only the project skeleton and the `/health` endpoint exist so far.
+Upload a PDF, a text file or a Markdown file, ask it questions, and get an answer that streams in word by word, with the file and page it came from. If your documents don't cover the question, it says so instead of making something up.
 
-## Run locally
+I built it to learn how RAG (retrieval-augmented generation) works end to end, and I wanted to run it on free tiers only. So it's FastAPI, Postgres with pgvector, React, and Gemini's free API. It costs nothing to host.
 
-Needs Python 3.13 and Docker.
+**Live demo:** https://docchat-514.pages.dev
 
-```bash
-cp .env.example .env
-docker compose up -d
-python3.13 -m venv backend/.venv && backend/.venv/bin/pip install -r backend/requirements.txt
-cd backend && .venv/bin/uvicorn app.main:app --reload
-curl -i localhost:8000/health
+![A question being typed, the answer streaming in with citations, and the sources panel on the right](assets/readme/demo.gif)
+
+## Trying the demo
+
+The API needs an access key, so that strangers can't burn through my free Gemini quota. If you'd like to try it, ask me for a demo key (open an issue on this repo or message me on GitHub). The GIF above and the screenshots below show everything, so you don't need a key just to see what it does.
+
+Two things to know before you click:
+
+- **The first request after a quiet spell is slow.** The API runs on Render's free tier, which falls asleep after 15 minutes. Waking it took about a minute when I measured it (58 s). The database (Neon, also free) pauses too. After that first request it's quick.
+- **Gemini's free tier has limits.** Uploading several big files in a row can hit a rate limit, and you'll get a "try again in a minute" message. Occasionally an answer is slow because Gemini itself is busy.
+
+## What it does
+
+- Upload PDF, `.txt` and `.md` files (up to 10 MB each). Each file is hashed with SHA-256, so uploading the same file twice does nothing.
+- Every answer cites its sources, like `[1] rfc3339.pdf p.7`, and shows the snippet it used.
+- Answers stream over server-sent events: first the sources, then the text, then a "done" event.
+- If nothing in your documents scores above a similarity threshold, you get "I don't know" rather than a guess.
+- Thumbs up or down on each answer.
+- A stats page with the number of questions, median response time, thumbs-up rate and average top match score.
+- Everything under `/api` needs the `X-API-Key` header.
+
+## Screens
+
+| | |
+|---|---|
+| ![Landing page](assets/readme/landing.png) | ![Landing page on a phone](assets/readme/landing-mobile.png) |
+| Landing page | The same page on a phone |
+| ![Documents screen](assets/readme/documents.png) | ![Chat with the sources panel open](assets/readme/chat.png) |
+| Upload and list documents | Chat, with the sources for the latest answer on the right |
+
+![Stats page](assets/readme/stats.png)
+
+The stats screenshot comes from a local run with two test questions, so don't read the numbers as performance figures. The real ones are in the evaluation section.
+
+## How it works
+
+```mermaid
+flowchart LR
+    B[Browser] --> F[React app<br/>Cloudflare Pages]
+    F -->|X-API-Key| A[FastAPI<br/>Render]
+    A <--> D[(Postgres + pgvector<br/>Neon)]
+    A --> G[Gemini<br/>embeddings and answers]
 ```
 
-The database listens on host port `5433` (Docker maps it to 5432 inside the container), so it does not clash with a Postgres installed on your machine.
+**Uploading a file:** the backend pulls out the text (page by page for PDFs), cuts it into chunks of about 800 characters with 100 characters of overlap, turns each chunk into a 768-number vector with `gemini-embedding-001`, and stores the chunk and its vector in Postgres.
 
-## Layout
+**Asking a question:** the question gets embedded the same way, pgvector finds the 5 closest chunks by cosine similarity, and anything scoring under 0.55 is dropped. If nothing is left, the answer is "I don't know". Otherwise the remaining chunks go into a prompt for `gemini-3.1-flash-lite`, and the answer streams back to the browser with the sources first.
 
-- `backend/` - FastAPI app (`app/`), SQL migrations (`migrations/`), tests (`tests/`)
-- `frontend/` - React + Vite (not started)
-- `eval/` - evaluation script (not started)
+The SQL is plain psycopg 3, with no ORM. The code is split by concern (`chunking.py`, `embeddings.py`, `retrieval.py`, `prompts.py`, `llm.py`) so each piece is easy to test.
+
+## How well does it work?
+
+I wrote 20 questions about two public documents (PEP 8 and RFC 3339) and ran the whole pipeline twice, once with 500-character chunks and once with 800. For each question the script checks three things:
+
+- **Hit rate @5:** did the right document show up in the top 5 chunks?
+- **Must-include:** does the answer contain the key fact (for example "79" for the PEP 8 line length)?
+- **Faithfulness:** does an LLM judge say the answer is supported by the retrieved text?
+
+| Chunk size | Chunks | Hit rate @5 | Must-include | Faithfulness | Notes |
+|---|---|---|---|---|---|
+| 500 characters | 215 | 20/20 | 19/20 | 20/20 | no errors |
+| 800 characters | 135 | 20/20 | 19/19 answered | 19/19 judged | one answer timed out after 120 s, so 19 of 20 were scored |
+
+In short, I couldn't measure a real difference between the two sizes on this set. Both found the right document every time. The 500-character run missed one wording check, and the 800-character run got every answer it produced right but lost one to a timeout, so I'd call it a tie. The 800 setting needs fewer chunks, so it costs fewer embeddings.
+
+Please take that with some salt:
+
+- It's only 20 questions over two documents, and I ran each setting once.
+- The judge is the same model that wrote the answers, so it may be lenient on itself.
+- The timeout in the 800 run was Gemini being slow, not a bug in retrieval. I didn't rerun it, so the table shows it as it happened.
+- Both runs used Gemini's free tier on 22 Dec 2026. The saved results are in `eval/runs/`.
+
+To run it yourself (it uses your Gemini quota): `backend/.venv/bin/python eval/run_eval.py`.
+
+## Run it locally
+
+You need Python 3.13, Node, Docker, and a free [Gemini API key](https://aistudio.google.com/apikey).
+
+```bash
+cp .env.example .env   # then set GEMINI_API_KEY and API_KEY (any random string you like)
+docker compose up -d --wait && docker compose exec -T db psql -U docchat -d docchat < backend/migrations/001_init.sql
+python3.13 -m venv backend/.venv && backend/.venv/bin/pip install -r backend/requirements.txt
+cd backend && .venv/bin/uvicorn app.main:app --reload
+cd frontend && npm install && npm run dev   # in a second terminal, from the repo root
+```
+
+Open http://localhost:5173 and type your `API_KEY` on the landing page.
+
+The database listens on port `5433` on your machine (not 5432), so it won't clash with a Postgres you already have installed.
+
+## Tests
+
+```bash
+backend/.venv/bin/pip install -r backend/requirements-dev.txt   # once: pytest and ruff
+cd backend && .venv/bin/python -m pytest      # backend tests, no network: a fake embedder and fake model stand in for Gemini
+cd backend && .venv/bin/ruff check .          # lint
+cd frontend && npm test && npm run build      # frontend tests and type-check build
+```
+
+The backend tests need the database from `docker compose` running. CI runs the backend and frontend checks on every push and pull request.
+
+## Project layout
+
+- `backend/`: the FastAPI app (`app/`), SQL migrations (`migrations/`) and tests (`tests/`)
+- `frontend/`: the React + Vite + TypeScript app
+- `eval/`: the 20-question golden set, the evaluation script and the saved runs
+- `assets/readme/`: the screenshots and GIF above
+
+## Hosting and free-tier limits
+
+Everything runs on free plans: Cloudflare Pages for the frontend, Render for the API, Neon for the database and Gemini for the models. Nothing here needs a card.
+
+The trade-off is that free plans sleep and have quotas. Expect a roughly one-minute wake-up after the app has been idle, rate limits on Gemini, and no uptime promise. If it's down when you visit, that's probably why.
+
+The API is also capped by design: files are limited to 10 MB, and the shared access key means it's a demo, not a service.
