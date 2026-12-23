@@ -15,7 +15,7 @@ class Hit:
     filename: str
     page: int
     text: str
-    score: float  # cosine similarity, 1 - distance; higher is closer
+    score: float
 
 
 def retrieve(
@@ -34,7 +34,6 @@ def retrieve(
         raise ValueError("k must be at least 1")
 
     query_vector = Vector(embedder.embed_query(question))
-    # `<=>` is cosine distance. Ordering by it is what the HNSW index serves.
     rows = conn.execute(
         """
         SELECT c.id, c.document_id, d.filename, c.page, c.content,

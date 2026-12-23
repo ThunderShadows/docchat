@@ -11,7 +11,7 @@ from app.embeddings import EmbeddingRateLimitError
 from app.main import app, embedder_dependency
 
 DOCUMENTS = "/api/documents"
-TEXT = ("Alpha beta gamma delta. " * 120).encode()  # ~2.9k chars -> several chunks
+TEXT = ("Alpha beta gamma delta. " * 120).encode()
 
 
 def upload(client: TestClient, name: str, data: bytes):
@@ -55,7 +55,7 @@ def test_chunk_count_in_db_matches_response(
     assert body["chunks"] > 1
     assert count(db, "chunks") == body["chunks"]
     assert upload(client, "notes.txt", TEXT).json()["chunks"] == body["chunks"]
-    assert count(db, "chunks") == body["chunks"]  # the repeat added nothing
+    assert count(db, "chunks") == body["chunks"]
 
 
 def test_list_documents_returns_name_type_pages_and_chunks(

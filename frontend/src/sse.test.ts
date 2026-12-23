@@ -1,7 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { createSseParser, readSse, type SseEvent } from './sse.ts'
 
-// A realistic answer stream: sources, two tokens, done (the shape of ADR 0015).
 const STREAM =
   'event: sources\ndata: {"sources": [{"id": 1}]}\n\n' +
   'event: token\ndata: {"token": "Hi "}\n\n' +
@@ -39,7 +38,7 @@ describe('createSseParser', () => {
   it('gives the same events for every cut of a CRLF stream', () => {
     const crlf = STREAM.replaceAll('\n', '\r\n')
     for (let cut = 0; cut <= crlf.length; cut++) {
-      const chunks = [crlf.slice(0, cut), crlf.slice(cut)] // includes \r | \n cuts
+      const chunks = [crlf.slice(0, cut), crlf.slice(cut)]
       expect(parseChunks(chunks), `cut at ${cut}`).toEqual(EVENTS)
     }
   })
@@ -145,7 +144,7 @@ describe('readSse', () => {
     const events = readSse(byteStream(parts, () => (cancelled = true)))
 
     expect((await events.next()).value).toEqual({ event: 'message', data: 'a' })
-    await events.return(undefined) // like `break` in a for-await loop
+    await events.return(undefined)
 
     expect(cancelled).toBe(true)
   })

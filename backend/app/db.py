@@ -11,8 +11,6 @@ from app.config import get_settings
 
 logger = logging.getLogger(__name__)
 
-# A sleeping hosted database (Neon scales to zero) can refuse or stall the first
-# connection after an idle period: wait at most this long, then retry once (ADR 0027).
 CONNECT_TIMEOUT_SECONDS = 10
 CONNECT_RETRY_WAIT_SECONDS = 2.0
 

@@ -43,7 +43,7 @@ export default function UploadPanel({ onUploaded }: Props) {
   }
 
   async function drain() {
-    if (running.current) return // one file at a time (free embedding quota)
+    if (running.current) return
     running.current = true
     try {
       for (let next = pending.current.shift(); next; next = pending.current.shift()) {
@@ -83,7 +83,7 @@ export default function UploadPanel({ onUploaded }: Props) {
 
   function onPick(event: ChangeEvent<HTMLInputElement>) {
     if (event.target.files) addFiles(event.target.files)
-    event.target.value = '' // lets the same file be picked again
+    event.target.value = ''
   }
 
   function onDrop(event: DragEvent) {

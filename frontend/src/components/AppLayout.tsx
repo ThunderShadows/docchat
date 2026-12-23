@@ -10,7 +10,7 @@ const NAV_LINKS = [
 
 /** In-app screens: the app nav, the waking banner and a centred page column. */
 export default function AppLayout() {
-  useLocation() // re-render on navigation so the key indicator stays current
+  useLocation()
   const hasKey = getApiKey() !== ''
 
   return (

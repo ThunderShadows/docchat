@@ -27,7 +27,7 @@ from app.ingestion import InvalidDocumentError, ingest_document, list_documents
 from app.llm import Llm, LlmUnavailableError, get_llm
 from app.stats import get_stats, set_thumbs
 
-MAX_UPLOAD_BYTES = 10 * 1024 * 1024  # 10 MB keeps free-tier quota safe
+MAX_UPLOAD_BYTES = 10 * 1024 * 1024
 
 logger = logging.getLogger(__name__)
 
@@ -41,8 +41,6 @@ async def lifespan(_: FastAPI) -> AsyncIterator[None]:
 
 app = FastAPI(title="DocChat API", lifespan=lifespan)
 
-# CORS (ADR 0016): one origin, no cookies. Added as the only middleware so it is
-# outermost: even a 401 carries the CORS headers and the browser can read it.
 app.add_middleware(
     CORSMiddleware,
     allow_origins=[get_settings().allowed_origin.rstrip("/")],
@@ -51,12 +49,8 @@ app.add_middleware(
     allow_credentials=False,
 )
 
-# Everything under /api needs the key. /health stays on `app`, outside it.
 api = APIRouter(prefix="/api", dependencies=[Depends(require_api_key)])
 
-# scope="request": FastAPI closes the connection after the response has been
-# sent. A streamed answer reads and writes the database while it streams, so
-# the default "function" scope (close before sending) would break it.
 Conn = Annotated[psycopg.Connection, Depends(get_conn, scope="request")]
 
 
@@ -66,14 +60,14 @@ def embedder_dependency() -> Embedder:
 
 @lru_cache
 def _chat_model() -> Llm:
-    return get_llm(get_settings())  # built once, so HTTP clients are reused
+    return get_llm(get_settings())
 
 
 def llm_dependency() -> Llm:
     return _chat_model()
 
 
-MAX_BIGINT = 2**63 - 1  # queries.id is a bigint; larger ids cannot exist
+MAX_BIGINT = 2**63 - 1
 
 
 class FeedbackRequest(BaseModel):
@@ -82,10 +76,7 @@ class FeedbackRequest(BaseModel):
     @field_validator("thumbs", mode="before")
     @classmethod
     def _only_real_integers(cls, value: object) -> object:
-        # In Python True == 1 and 1.0 == 1, so Literal alone would accept a JSON
-        # `true` or `1.0` as a thumbs-up. Only a plain integer is a vote.
         if isinstance(value, bool | float):
-            # ValueError, not TypeError: pydantic only turns ValueError into a 422.
             raise ValueError("thumbs must be the integer 1 or -1")  # noqa: TRY004
         return value
 
@@ -185,5 +176,4 @@ def read_stats(conn: Conn) -> dict:
     return get_stats(conn)
 
 
-# Must come after the routes above: include_router copies the routes at this point.
 app.include_router(api)

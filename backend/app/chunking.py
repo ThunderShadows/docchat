@@ -10,8 +10,8 @@ TEXT_SUFFIXES = {".txt", ".md"}
 
 @dataclass(frozen=True)
 class Chunk:
-    page: int  # 1-based; text and markdown files are a single page
-    index: int  # position of the chunk within the document, starting at 0
+    page: int
+    index: int
     text: str
 
 

@@ -1,7 +1,6 @@
 /** Small pure helpers for the Documents screen (easy to unit-test). */
 import type { DocumentInfo } from './api.ts'
 
-// Same limit as the backend (MAX_UPLOAD_BYTES in main.py): fail fast in the browser.
 export const MAX_UPLOAD_MB = 10
 export const MAX_UPLOAD_BYTES = MAX_UPLOAD_MB * 1024 * 1024
 export const ACCEPTED_EXTENSIONS = ['.pdf', '.txt', '.md'] as const

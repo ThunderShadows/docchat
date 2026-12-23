@@ -23,7 +23,6 @@ export default function Chat() {
   const running = isRunning(messages)
   const latest = messages.at(-1)
 
-  // Is the library empty? (only a hint; a failure here is ignored)
   useEffect(() => {
     let cancelled = false
     listDocuments().then(
@@ -37,15 +36,12 @@ export default function Chat() {
     }
   }, [])
 
-  // Cancel a running answer when leaving the screen.
   useEffect(() => () => controller.current?.abort(), [])
 
-  // Keep the newest text in view while an answer streams in.
   useEffect(() => {
     bottom.current?.scrollIntoView({ block: 'nearest' })
   }, [messages])
 
-  // Bring the cited source card into view.
   useEffect(() => {
     if (selected === null) return
     document
@@ -63,7 +59,7 @@ export default function Chat() {
       for await (const event of askStream(text, current.signal)) {
         dispatch({ type: 'event', id, event })
       }
-      dispatch({ type: 'finish', id }) // no "done" event means the stream was cut
+      dispatch({ type: 'finish', id })
     } catch (error) {
       if (error instanceof DOMException && error.name === 'AbortError') {
         dispatch({ type: 'stop', id })
@@ -88,7 +84,7 @@ export default function Chat() {
   async function vote(message: ChatMessage, thumbs: Thumbs) {
     if (message.queryId === null || message.thumbs === thumbs) return
     const previous = message.thumbs
-    dispatch({ type: 'vote', id: message.id, thumbs }) // shown at once
+    dispatch({ type: 'vote', id: message.id, thumbs })
     try {
       await sendFeedback(message.queryId, thumbs)
     } catch (error) {

@@ -29,7 +29,7 @@ def stored(db: psycopg.Connection, embedder: FakeEmbedder) -> list[str]:
     ingest_document(db, embedder, "animals.txt", DOC, chunk_size=120, chunk_overlap=0)
     rows = db.execute("SELECT content FROM chunks ORDER BY chunk_index").fetchall()
     texts = [r[0] for r in rows]
-    assert texts == PARAGRAPHS  # the chunking this test relies on
+    assert texts == PARAGRAPHS
     return texts
 
 
@@ -63,7 +63,7 @@ def test_default_k_is_five_and_scores_are_descending(
 ) -> None:
     hits = retrieve(db, embedder, stored[0])
 
-    assert len(hits) == 5  # six chunks stored, default k=5
+    assert len(hits) == 5
     scores = [h.score for h in hits]
     assert scores == sorted(scores, reverse=True)
 
@@ -80,7 +80,7 @@ def test_min_score_drops_weaker_hits(
 ) -> None:
     hits = retrieve(db, embedder, stored[0], min_score=0.99)
 
-    assert [h.text for h in hits] == [stored[0]]  # only the exact match survives
+    assert [h.text for h in hits] == [stored[0]]
 
 
 def test_empty_database_returns_no_hits(

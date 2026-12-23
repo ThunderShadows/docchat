@@ -2,7 +2,6 @@ import { useEffect, useState } from 'react'
 import { ApiError, getStats, type Stats as StatsData } from '../api.ts'
 import { MISSING, statCards, type StatCard } from '../stats.ts'
 
-// Labels for the cards while there is nothing to show yet (loading or failed).
 const PLACEHOLDER_LABELS = statCards({
   count: 0,
   median_latency_ms: null,
@@ -15,7 +14,7 @@ export default function Stats() {
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState('')
   const [updatedAt, setUpdatedAt] = useState<Date | null>(null)
-  const [reloads, setReloads] = useState(0) // bump to fetch the numbers again
+  const [reloads, setReloads] = useState(0)
 
   useEffect(() => {
     let cancelled = false
@@ -36,7 +35,7 @@ export default function Stats() {
       },
     )
     return () => {
-      cancelled = true // a late answer must not overwrite newer state
+      cancelled = true
     }
   }, [reloads])
 

@@ -18,7 +18,7 @@ export default function KeyBox() {
     setError('')
     const key = value.trim()
     if (key === '') {
-      if (saved) navigate('/chat') // a key is already stored: just go in
+      if (saved) navigate('/chat')
       else setError('Enter the access key first.')
       return
     }

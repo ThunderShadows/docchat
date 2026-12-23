@@ -13,7 +13,6 @@ from app.embeddings import (
 
 
 def test_guard_pytest_uses_the_fake_embedder() -> None:
-    # If this fails, a test could call the real Gemini API (ADR 0008).
     assert isinstance(get_embedder(get_settings()), FakeEmbedder)
 
 

@@ -10,7 +10,7 @@ export default function Documents() {
   const [query, setQuery] = useState('')
   const [duplicateIds, setDuplicateIds] = useState<ReadonlySet<number>>(new Set())
 
-  const [reloads, setReloads] = useState(0) // bump to load the list again
+  const [reloads, setReloads] = useState(0)
 
   useEffect(() => {
     let cancelled = false
@@ -30,7 +30,7 @@ export default function Documents() {
       },
     )
     return () => {
-      cancelled = true // a late answer must not overwrite newer state
+      cancelled = true
     }
   }, [reloads])
 
@@ -38,7 +38,6 @@ export default function Documents() {
 
   function onUploaded(result: UploadResult) {
     if (result.status === 'already ingested') {
-      // The server stored nothing new; mark the existing row for this session.
       setDuplicateIds((current) => new Set(current).add(result.id))
     }
     refresh()

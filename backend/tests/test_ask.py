@@ -111,13 +111,11 @@ def test_streams_sources_then_tokens_then_done(
     assert names[0] == "sources"
     assert names[-1] == "done"
     assert set(names[1:-1]) == {"token"}
-    assert len(names) > 3  # more than one token
+    assert len(names) > 3
     tokens = [data["token"] for name, data in events if name == "token"]
     assert "".join(tokens) == "Cats sleep a lot [1]."
 
     sources = events[0][1]["sources"]
-    # Only the exact match clears the default threshold; the four unrelated
-    # paragraphs (fake-vector score near 0) are dropped, so ids start at 1.
     assert [s["id"] for s in sources] == [1]
     assert sources[0]["text"] == animals[0]
     assert sources[0]["filename"] == "animals.txt"
@@ -128,7 +126,6 @@ def test_streams_sources_then_tokens_then_done(
     assert user.startswith(f"Sources:\n[1] (animals.txt p.1) {animals[0]}")
     assert user.endswith(f"Question: {animals[0]}")
     assert "[1]" in system
-    # Dropped (weak) hits never reach the model.
     assert not any(paragraph in user for paragraph in animals[1:])
     assert len(llm.calls) == 1
 
@@ -145,7 +142,7 @@ def test_done_event_matches_the_saved_query_row(
     assert isinstance(done["latency_ms"], int)
     assert done["top_score"] == pytest.approx(1.0, abs=1e-4)
     [(question, answer, latency_ms, top_score)] = query_rows(db)
-    assert question == animals[0]  # surrounding spaces are stripped
+    assert question == animals[0]
     assert answer == "Cats sleep a lot [1]."
     assert latency_ms == done["latency_ms"]
     assert top_score == pytest.approx(1.0, abs=1e-4)
@@ -165,7 +162,7 @@ def test_no_hits_skips_the_model_and_answers_i_dont_know(
     assert events[0][1] == {"sources": []}
     assert events[1][1] == {"token": NO_ANSWER_MESSAGE}
     assert events[2][1]["top_score"] is None
-    assert llm.calls == []  # no sources, so no model call and no cost
+    assert llm.calls == []
     [(question, answer, latency_ms, top_score)] = query_rows(db)
     assert (question, answer, top_score) == (
         "Anything at all?",
@@ -179,28 +176,27 @@ def test_only_weak_hits_take_the_i_dont_know_path_without_a_model_call(
     client: TestClient, db: psycopg.Connection, use_llm, animals: list[str]
 ) -> None:
     llm = use_llm(FakeLlm())
-    question = "What is the capital of France?"  # unrelated to every paragraph
+    question = "What is the capital of France?"
 
     events = parse_sse(ask(client, question).text)
 
-    # The table is not empty: five chunks exist, all scored below the threshold.
     assert db.execute("SELECT count(*) FROM chunks").fetchone()[0] == len(animals)
     assert [name for name, _ in events] == ["sources", "token", "done"]
     assert events[0][1] == {"sources": []}
     assert events[1][1] == {"token": NO_ANSWER_MESSAGE}
     assert events[2][1]["top_score"] is None
-    assert llm.calls == []  # no sources, so no model call
+    assert llm.calls == []
     [(saved_question, answer, latency_ms, top_score)] = query_rows(db)
     assert (saved_question, answer, top_score) == (question, NO_ANSWER_MESSAGE, None)
-    assert latency_ms is not None  # the row is still written
+    assert latency_ms is not None
 
 
 @pytest.mark.parametrize(
     "threshold, expected_sources",
     [
-        ("-1", 5),  # below every score: all k hits are kept
-        ("0.99", 1),  # only the exact match (score 1.0) clears it
-        ("1.5", 0),  # nothing can clear it: even an exact match is dropped
+        ("-1", 5),
+        ("0.99", 1),
+        ("1.5", 0),
     ],
 )
 def test_the_threshold_comes_from_settings(
@@ -231,7 +227,7 @@ def test_model_unavailable_before_streaming_is_a_503(
     assert response.status_code == 503
     assert response.json() == {"detail": RATE_LIMITED_MESSAGE}
     [(_, answer, latency_ms, top_score)] = query_rows(db)
-    assert answer is None  # nothing was produced
+    assert answer is None
     assert latency_ms is not None
     assert top_score == pytest.approx(1.0, abs=1e-4)
 
@@ -243,12 +239,12 @@ def test_model_failure_after_streaming_started_is_an_error_event(
 
     response = ask(client, animals[0])
 
-    assert response.status_code == 200  # the stream had already started
+    assert response.status_code == 200
     events = parse_sse(response.text)
     assert [name for name, _ in events] == ["sources", "token", "token", "error"]
     assert events[-1][1] == {"message": INTERRUPTED_MESSAGE}
     [(_, answer, latency_ms, _)] = query_rows(db)
-    assert answer == "Hello "  # the partial answer is kept
+    assert answer == "Hello "
     assert latency_ms is not None
 
 
@@ -261,7 +257,7 @@ def test_unexpected_failure_while_streaming_gives_a_generic_error_event(
 
     assert [name for name, _ in events] == ["sources", "token", "error"]
     assert events[-1][1] == {"message": GENERIC_ERROR_MESSAGE}
-    assert "boom" not in json.dumps(events)  # internals are not shown to users
+    assert "boom" not in json.dumps(events)
     assert query_rows(db)[0][1] == "a"
 
 

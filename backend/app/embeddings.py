@@ -34,7 +34,6 @@ class FakeEmbedder:
         return [self.embed_query(text) for text in texts]
 
     def embed_query(self, text: str) -> list[float]:
-        # sha256 (not hash()) so the seed is the same in every process.
         seed = int.from_bytes(hashlib.sha256(text.encode("utf-8")).digest()[:8], "big")
         rng = random.Random(seed)
         values = [rng.gauss(0.0, 1.0) for _ in range(self._dim)]
@@ -61,7 +60,7 @@ class GeminiEmbedder:
         model: str,
         dim: int,
         batch_size: int = BATCH_SIZE,
-        client: Any | None = None,  # injectable so tests never touch the network
+        client: Any | None = None,
     ) -> None:
         self._dim = dim
         self._batch_size = batch_size

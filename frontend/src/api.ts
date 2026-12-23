@@ -9,8 +9,6 @@ export const KEY_STORAGE = 'docchat.apiKey'
 export const WAKING_DELAY_MS = 5000
 const DEFAULT_API_URL = 'http://localhost:8000'
 
-// ---- Types (the shapes the backend returns) ----------------------------------
-
 export type Thumbs = 1 | -1
 
 export interface DocumentInfo {
@@ -30,7 +28,7 @@ export interface UploadResult {
 }
 
 export interface Source {
-  id: number // the [n] used in the answer
+  id: number
   filename: string
   page: number
   text: string
@@ -61,8 +59,6 @@ export class ApiError extends Error {
   }
 }
 
-// ---- Access key (typed by the user, kept in this browser only) ---------------
-
 export function getApiKey(): string {
   return localStorage.getItem(KEY_STORAGE) ?? ''
 }
@@ -72,8 +68,6 @@ export function setApiKey(key: string): void {
   if (trimmed) localStorage.setItem(KEY_STORAGE, trimmed)
   else localStorage.removeItem(KEY_STORAGE)
 }
-
-// ---- "Waking the server" state (read by the banner) --------------------------
 
 let slowRequests = 0
 const listeners = new Set<() => void>()
@@ -94,8 +88,6 @@ export function isWaking(): boolean {
   return slowRequests > 0
 }
 
-// ---- Requests ----------------------------------------------------------------
-
 function baseUrl(): string {
   const configured: unknown = import.meta.env.VITE_API_URL
   const url =
@@ -115,7 +107,7 @@ async function errorFrom(response: Response): Promise<ApiError> {
       'detail' in body &&
       typeof body.detail === 'string'
     ) {
-      message = body.detail // the backend's friendly text (401, 429, 503, ...)
+      message = body.detail
     }
   } catch {
     // Not JSON: keep the generic message.
@@ -130,7 +122,7 @@ async function errorFrom(response: Response): Promise<ApiError> {
 async function apiFetch(
   path: string,
   init: RequestInit = {},
-  key: string = getApiKey(), // override: check a key before it is saved
+  key: string = getApiKey(),
 ): Promise<Response> {
   const headers = new Headers(init.headers)
   if (key) headers.set('X-API-Key', key)
@@ -148,7 +140,7 @@ async function apiFetch(
       response = await fetch(`${baseUrl()}${path}`, { ...init, headers })
     } catch (error) {
       if (error instanceof DOMException && error.name === 'AbortError') {
-        throw error // the caller cancelled; not a failure
+        throw error
       }
       throw new ApiError(0, 'Could not reach the server.')
     }
@@ -177,7 +169,7 @@ export async function listDocuments(): Promise<DocumentInfo[]> {
 }
 
 export async function uploadDocument(file: File): Promise<UploadResult> {
-  const form = new FormData() // the browser sets the multipart Content-Type
+  const form = new FormData()
   form.append('file', file)
   return (await apiFetch('/api/documents', { method: 'POST', body: form })).json()
 }
@@ -201,14 +193,12 @@ export async function checkApiKey(key: string): Promise<void> {
   await apiFetch('/api/stats', {}, key.trim())
 }
 
-// ---- Ask (streamed) ----------------------------------------------------------
-
 const ASK_EVENT_NAMES = ['sources', 'token', 'done', 'error']
 
 /** Turn one SSE event into a typed one; unknown event names are ignored. */
 export function toAskEvent(event: SseEvent): AskEvent | null {
   if (!ASK_EVENT_NAMES.includes(event.event)) return null
-  const data = JSON.parse(event.data) // the backend's own JSON (ADR 0015); not re-validated
+  const data = JSON.parse(event.data)
   switch (event.event) {
     case 'sources':
       return { type: 'sources', sources: data.sources }

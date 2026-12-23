@@ -36,31 +36,19 @@ from app.chunking import chunk_pages, extract_pages
 from app.config import Settings
 
 EVAL_DB_NAME = "docchat_eval"
-ADMIN_DB_NAME = "postgres"  # only used to create docchat_eval when it is missing
+ADMIN_DB_NAME = "postgres"
 LOCAL_HOSTS = frozenset({"localhost", "127.0.0.1", "::1"})
-# libpq lets a URL's query string override the host or database, so these are refused.
 FORBIDDEN_QUERY_KEYS = frozenset({"host", "hostaddr", "dbname", "service"})
 
-ALLOWED_CHUNKING = {500: 50, 800: 100}  # chunk_size -> chunk_overlap (ADR 0007, 0024)
-RETRIEVAL_K = 5  # hit@5 is defined with k = 5
+ALLOWED_CHUNKING = {500: 50, 800: 100}
+RETRIEVAL_K = 5
 DEFAULT_MIN_SCORE: float = Settings.model_fields["retrieval_min_score"].default
 DEFAULT_MAX_CALLS = 150
-# Pacing for document embeddings (eval only; the app's own batch of 50 is not used). Gemini's
-# free tier is said to allow about 100 requests and 30k tokens a minute for embeddings and may
-# count each text as a request, so: 20 texts, then a 20 s pause = at most 60 texts a minute.
 EMBED_BATCH_TEXTS = 20
 EMBED_PAUSE_SECONDS = 20
-# Pacing for chat calls (answers and judge share one clock): at least 6 s between the start of
-# any two, which is at most 10 a minute. The chat model's free limit is not published on the
-# official page; a run at about 36 calls a minute was refused (run of 2026-12-21).
 CHAT_GAP_SECONDS = 6
-# Wall-clock limits (ADR 0024 addendum): a run once hung for 90 minutes on a Gemini call that
-# never answered. One question gets 120 s (normal is 10 to 15 s with the pacing); one document's
-# ingest gets 15 minutes (it includes the deliberate pauses between embedding batches).
 QUESTION_TIMEOUT_SECONDS = 120
 INGEST_TIMEOUT_SECONDS = 900
-# Server errors (5xx, "AI service unavailable"; never 429) get 2 more tries, 15 s apart, for
-# answers and judge calls. A 429 still stops the run at once.
 RETRY_EXTRA_ATTEMPTS = 2
 RETRY_WAIT_SECONDS = 15
 INGEST_DOCS = ("pep-0008.txt", RFC_PDF_NAME)
@@ -69,9 +57,6 @@ RATE_LIMITS_URL = "https://ai.google.dev/gemini-api/docs/rate-limits"
 
 class SafetyError(Exception):
     """A guard refused to continue. The message never contains a password or a key."""
-
-
-# --- the database guard -----------------------------------------------------------
 
 
 def _checked_parts(base_url: str) -> SplitResult:
@@ -125,7 +110,7 @@ def connect_eval_db(
     This is the only way the evaluation opens a database connection. It checks the URL before
     connecting at all, and checks `current_database()` after.
     """
-    url = eval_database_url(base_url)  # raises before any connection is made
+    url = eval_database_url(base_url)
     admin = connect(_with_database(urlsplit(url), ADMIN_DB_NAME), autocommit=True)
     try:
         exists = admin.execute(
@@ -152,15 +137,12 @@ def assert_eval_connection(conn: Any) -> None:
         raise SafetyError(f"connected to database {name!r}, expected {EVAL_DB_NAME!r}")
 
 
-# --- the settings -----------------------------------------------------------------
-
-
 def _checked_min_score(min_score: float | None) -> float:
     if min_score is None:
         return DEFAULT_MIN_SCORE
     if isinstance(min_score, bool) or not isinstance(min_score, (int, float)):
         raise SafetyError("min score must be a number")
-    if not 0 < min_score <= 1:  # also false for nan and inf
+    if not 0 < min_score <= 1:
         raise SafetyError("min score must be above 0 and at most 1")
     return float(min_score)
 
@@ -205,9 +187,6 @@ def assert_gemini_only(llm: object) -> None:
     names = getattr(llm, "provider_names", None)
     if names != ["gemini"]:
         raise SafetyError(f"the chat chain must be only gemini, found {names!r}")
-
-
-# --- the documents ----------------------------------------------------------------
 
 
 @dataclass(frozen=True)
@@ -259,16 +238,13 @@ def load_documents(
     return documents
 
 
-# --- the plan ---------------------------------------------------------------------
-
-
 @dataclass(frozen=True)
 class DocPlan:
     name: str
     sha256: str
     chunks: int
     embed_requests: int
-    chars: int = 0  # total characters of the chunks (about 4 per token)
+    chars: int = 0
 
 
 @dataclass(frozen=True)
@@ -333,17 +309,15 @@ class Plan:
 
     @property
     def query_embeds(self) -> int:
-        return self.questions  # one embedding per question
+        return self.questions
 
     @property
     def chat_calls_max(self) -> int:
-        return (
-            self.questions
-        )  # fewer if retrieval finds nothing ("I don't know", no model call)
+        return self.questions
 
     @property
     def judge_calls_max(self) -> int:
-        return self.questions  # fewer for "I don't know" answers
+        return self.questions
 
     @property
     def total_calls_max(self) -> int:

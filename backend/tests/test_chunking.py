@@ -8,7 +8,6 @@ PAGE_WORDS = ["alpha", "bravo", "charlie"]
 
 @pytest.fixture
 def three_page_pdf() -> bytes:
-    # ~1200 characters per page, so each page needs more than one chunk.
     return make_pdf([f"{word} " * 200 for word in PAGE_WORDS])
 
 
@@ -26,7 +25,6 @@ def test_pdf_chunks_keep_page_numbers_and_size_limit(
         other_words = [w for w in PAGE_WORDS if w != own_word]
         assert own_word in chunk.text
         assert not any(w in chunk.text for w in other_words)
-    # every page is long enough to need more than one chunk
     assert all(sum(c.page == p for c in chunks) > 1 for p in (1, 2, 3))
 
 
