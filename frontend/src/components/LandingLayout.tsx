@@ -4,7 +4,7 @@ import WakingBanner from './WakingBanner.tsx'
 
 export const GITHUB_URL = 'https://github.com/ThunderShadows/docchat'
 export const WRITEUP_URL =
-  'https://dev.to/s_g_sumanth_07/i-changed-my-rag-chunk-size-from-500-to-800-characters-nothing-changed-4afo'
+  'https://medium.com/@sumanthusha01/i-changed-my-rag-chunk-size-from-500-to-800-characters-the-results-were-almost-identical-095ecf2f0eb4'
 
 /** Marketing header (hamburger on phones) around the landing page. */
 export default function LandingLayout() {
