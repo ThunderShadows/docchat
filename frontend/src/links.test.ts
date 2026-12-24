@@ -2,11 +2,12 @@ import { describe, expect, it } from 'vitest'
 import { GITHUB_URL, WRITEUP_URL } from './components/LandingLayout.tsx'
 
 describe('public links on the landing page', () => {
-  it('points the write-up at the published dev.to article over https', () => {
+  it('points the write-up at the published Medium story over https', () => {
     const url = new URL(WRITEUP_URL)
     expect(url.protocol).toBe('https:')
-    expect(url.hostname).toBe('dev.to')
-    expect(url.pathname.split('/').filter(Boolean)).toHaveLength(2)
+    expect(url.hostname).toBe('medium.com')
+    expect(url.pathname).toMatch(/^\/@[^/]+\/[^/]+$/)
+    expect(url.search).toBe('')
   })
 
   it('points GitHub at the repository over https', () => {

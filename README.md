@@ -8,7 +8,7 @@ I built it to learn how RAG (retrieval-augmented generation) works end to end, a
 
 **Live demo:** https://docchat-514.pages.dev
 
-**Write-up:** [I changed my RAG chunk size from 500 to 800 characters. Nothing changed.](https://dev.to/s_g_sumanth_07/i-changed-my-rag-chunk-size-from-500-to-800-characters-nothing-changed-4afo)
+**Write-up:** [I Changed My RAG Chunk Size From 500 to 800 Characters. The Results Were Almost Identical.](https://medium.com/@sumanthusha01/i-changed-my-rag-chunk-size-from-500-to-800-characters-the-results-were-almost-identical-095ecf2f0eb4)
 
 ![A question being typed, the answer streaming in with citations, and the sources panel on the right](assets/readme/demo.gif)
 
@@ -73,12 +73,13 @@ I wrote 20 questions about two public documents (PEP 8 and RFC 3339) and ran the
 | 500 characters | 215 | 20/20 | 19/20 | 20/20 | no errors |
 | 800 characters | 135 | 20/20 | 19/19 answered | 19/19 judged | one answer timed out after 120 s, so 19 of 20 were scored |
 
-In short, I couldn't measure a real difference between the two sizes on this set. Both found the right document every time. The 500-character run missed one wording check, and the 800-character run got every answer it produced right but lost one to a timeout, so I'd call it a tie. The 800 setting needs fewer chunks, so it costs fewer embeddings. I wrote the experiment up [here](https://dev.to/s_g_sumanth_07/i-changed-my-rag-chunk-size-from-500-to-800-characters-nothing-changed-4afo).
+In short, I couldn't measure a real difference between the two sizes on this set. Both found the right document every time. The 500-character run missed one wording check, and the 800-character run got every answer it produced right but lost one to a timeout, so I'd call it a tie. The 800 setting needs fewer chunks, so it costs fewer embeddings. I wrote the experiment up [here](https://medium.com/@sumanthusha01/i-changed-my-rag-chunk-size-from-500-to-800-characters-the-results-were-almost-identical-095ecf2f0eb4).
 
 Please take that with some salt:
 
 - It's only 20 questions over two documents, and I ran each setting once.
 - The judge is the same model that wrote the answers, so it may be lenient on itself.
+- After an earlier practice run I added one accepted wording each to questions 19 and 20, because correct answers were being marked as misses. Both final runs used the edited question file. Changing the matcher after seeing answers can only make scores more generous.
 - The timeout in the 800 run was Gemini being slow, not a bug in retrieval. I didn't rerun it, so the table shows it as it happened.
 - Both runs used Gemini's free tier on 22 Dec 2026. The saved results are in `eval/runs/`.
 
