@@ -1,5 +1,5 @@
 import KeyBox from '../components/KeyBox.tsx'
-import { GITHUB_URL } from '../components/LandingLayout.tsx'
+import { GITHUB_URL, WRITEUP_URL } from '../components/LandingLayout.tsx'
 import PreviewCard from '../components/PreviewCard.tsx'
 
 const FEATURES = [
@@ -51,9 +51,14 @@ export default function Landing() {
             >
               View on GitHub
             </a>
-            <button type="button" className="button button-outline" disabled>
-              Write-up · coming soon
-            </button>
+            <a
+              className="button button-outline"
+              href={WRITEUP_URL}
+              target="_blank"
+              rel="noreferrer"
+            >
+              Read the write-up
+            </a>
           </div>
         </div>
         <PreviewCard />
@@ -93,7 +98,9 @@ export default function Landing() {
           <a href={GITHUB_URL} target="_blank" rel="noreferrer">
             GitHub
           </a>
-          <span className="soon">Write-up · soon</span>
+          <a href={WRITEUP_URL} target="_blank" rel="noreferrer">
+            Write-up
+          </a>
           <span className="soon">Contact · soon</span>
         </nav>
       </footer>

@@ -3,6 +3,8 @@ import { Link, Outlet } from 'react-router'
 import WakingBanner from './WakingBanner.tsx'
 
 export const GITHUB_URL = 'https://github.com/ThunderShadows/docchat'
+export const WRITEUP_URL =
+  'https://dev.to/s_g_sumanth_07/i-changed-my-rag-chunk-size-from-500-to-800-characters-nothing-changed-4afo'
 
 /** Marketing header (hamburger on phones) around the landing page. */
 export default function LandingLayout() {
@@ -40,7 +42,9 @@ export default function LandingLayout() {
           <a href={GITHUB_URL} target="_blank" rel="noreferrer">
             GitHub
           </a>
-          <span className="soon">Write-up · coming soon</span>
+          <a href={WRITEUP_URL} target="_blank" rel="noreferrer">
+            Write-up
+          </a>
           <Link to="/chat" className="button button-dark" onClick={close}>
             Open app
           </Link>
