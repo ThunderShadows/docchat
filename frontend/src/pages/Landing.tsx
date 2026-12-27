@@ -21,7 +21,7 @@ const STACK = [
   'Python + FastAPI',
   'Postgres + pgvector',
   'Gemini embeddings',
-  'Grok chat · Gemini fallback',
+  'Gemini chat',
   'React',
 ]
 
