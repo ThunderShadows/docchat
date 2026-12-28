@@ -41,6 +41,7 @@ export interface ChatMessage {
   status: MessageStatus
   error: string
   queryId: number | null
+  noAnswer: boolean
   thumbs: Thumbs | null
   voteError: string
 }
@@ -57,9 +58,12 @@ export type ChatAction =
 
 export const INTERRUPTED_MESSAGE = 'The connection was interrupted.'
 
-/** Finished with no sources: the "I don't know" card. */
+/**
+ * Finished with no sources, or the server said the answer is the fixed "I don't
+ * know" message (the model refused; ADR 0037): the "I don't know" card.
+ */
 export function isNoAnswer(message: ChatMessage): boolean {
-  return message.status === 'done' && message.sources.length === 0
+  return message.status === 'done' && (message.noAnswer || message.sources.length === 0)
 }
 
 export function isRunning(messages: readonly ChatMessage[]): boolean {
@@ -92,6 +96,7 @@ export function chatReducer(
           status: 'streaming',
           error: '',
           queryId: null,
+          noAnswer: false,
           thumbs: null,
           voteError: '',
         },
@@ -107,6 +112,8 @@ export function chatReducer(
           return change(state, action.id, () => ({
             status: 'done',
             queryId: event.queryId,
+            noAnswer: event.noAnswer,
+            ...(event.noAnswer ? { sources: [] } : {}),
           }))
         case 'error':
           return change(state, action.id, () => ({
