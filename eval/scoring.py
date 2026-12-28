@@ -338,7 +338,9 @@ def summarize(results: Sequence[QuestionResult]) -> dict[str, Any]:
     hit, ranking and must-include rates are over answerable questions (an errored question
     is a miss); faithfulness is over judged answers only; the refusal metrics are over
     unanswerable questions and false_refusal_rate over answerable ones, both leaving
-    errored questions out.
+    errored questions out. `total_errors` counts errored questions of both kinds, so a run
+    with errors can be told apart from a clean one (`errors` is the same number, kept for
+    older run files).
     """
     answerable = [r for r in results if r.answerable]
     unanswerable = [r for r in results if not r.answerable]
@@ -373,6 +375,8 @@ def summarize(results: Sequence[QuestionResult]) -> dict[str, Any]:
         "unparsed": judged.count("unparsed"),
         "idk": sum(r.idk for r in results),
         "errors": sum(r.error for r in results),
+        "answerable_errors": sum(r.error for r in answerable),
+        "total_errors": sum(r.error for r in results),
         "faithfulness": _rate(yes, yes + no),
         "false_refusals": false_refusals,
         "false_refusal_rate": _rate(false_refusals, len(scored)),

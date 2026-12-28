@@ -839,7 +839,7 @@ def run_evaluation(
     complete = stopped is None
     run = snapshot(complete, stopped, finished=True)
     errors = sum(r.error for p in passes for r in p.results)
-    clean = complete and errors == 0
+    clean = complete and errors == 0 and not retrieval_only
     path = write_run(run, runs_dir, last_run_path if clean else None)
     return RunOutcome(run, path, complete, clean)
 
@@ -1161,6 +1161,8 @@ def main(
     out(format_summary(outcome.run))
     if outcome.clean:
         saved = "and last_run.json"
+    elif outcome.complete and plan.retrieval_only:
+        saved = "(last_run.json not changed: a retrieval-only run is a probe, not a baseline)"
     elif outcome.complete:
         failed = outcome.run["metrics"]["errors"]
         saved = f"(last_run.json not changed: {failed} question(s) had errors)"

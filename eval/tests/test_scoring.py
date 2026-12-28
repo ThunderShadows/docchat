@@ -759,3 +759,10 @@ def test_stability_reports_mean_min_max_and_how_many_runs_had_a_value() -> None:
 
 def test_stability_of_no_runs_is_all_none() -> None:
     assert set(stability([]).values()) == {None}
+
+
+def test_total_errors_counts_answerable_and_unanswerable_errors() -> None:
+    m = summarize(mixed_results())
+    assert (m["answerable_errors"], m["unanswerable_errors"]) == (1, 1)
+    assert m["total_errors"] == 2 and m["errors"] == m["total_errors"]
+    assert summarize([result(id=1)])["total_errors"] == 0

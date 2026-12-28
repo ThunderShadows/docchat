@@ -343,7 +343,8 @@ def test_the_run_file_has_the_agreed_shape(tmp_path: Path, conn: Any) -> None:
     assert set(run["metrics"]) == {
         "questions", "answerable_questions", "hits", "hit_rate_at_5", "mrr_at_5",
         "ndcg_at_5", "evidence_found", "must_include_ok", "must_include_rate",
-        "faithful_yes", "faithful_no", "unparsed", "idk", "errors", "faithfulness",
+        "faithful_yes", "faithful_no", "unparsed", "idk", "errors", "answerable_errors",
+        "total_errors", "faithfulness",
         "false_refusals", "false_refusal_rate", "refusal_matches",
         "unanswerable_questions", "unanswerable_errors", "refused", "corrected",
         "corrected_uncited", "refusal_accuracy", "refusal_only_accuracy",
@@ -1995,7 +1996,8 @@ def test_retrieval_only_makes_no_chat_or_judge_call(tmp_path: Path, conn: Any) -
     }
     assert metrics["refusal_accuracy"] == 0.5
     assert all(record["answer"] is None for record in run["questions"])
-    assert outcome.complete and outcome.clean
+    assert outcome.complete and not outcome.clean
+    assert not (tmp_path / "last_run.json").exists()
 
 
 def test_a_full_run_needs_the_model_and_the_judge(tmp_path: Path, conn: Any) -> None:
@@ -2115,7 +2117,9 @@ def test_a_retrieval_only_run_builds_no_model_and_no_judge(
     )
     assert code == 0
     assert rec.events == ["embedder", "connect"]
-    assert (tmp_path / "runs").glob("*-probe.json")
+    assert len(list((tmp_path / "runs").glob("*-probe.json"))) == 1
+    assert not (tmp_path / "last_run.json").exists()
+    assert "a retrieval-only run is a probe" in lines[-1]
     assert any("MRR@5" in line for line in lines)
 
 
