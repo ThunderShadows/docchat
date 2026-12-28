@@ -5,9 +5,8 @@ __pycache__/
 node_modules/
 dist/
 .env
-# Working material, never committed (ADR 0001)
+# Working material, never committed (ADR 0001). decisions/ is published: the ADRs are the record.
 docs/
-decisions/
 learning/
 CLAUDE.md
 SETUP.md
