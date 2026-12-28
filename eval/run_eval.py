@@ -57,7 +57,13 @@ from safety import (
     load_documents,
     plan_run,
 )
-from scoring import QuestionResult, is_no_answer, score_question, summarize
+from scoring import (
+    UNANSWERABLE_TYPES,
+    QuestionResult,
+    is_no_answer,
+    score_question,
+    summarize,
+)
 
 from app.ask import start_ask
 from app.config import Settings
@@ -380,23 +386,39 @@ class Golden:
 
 
 def load_golden(path: Path = GOLDEN_PATH, document_names: Sequence[str] = ()) -> Golden:
-    """Read golden.jsonl and check each line has what scoring needs."""
+    """Read golden.jsonl and check each line has what scoring needs.
+
+    `answerable` defaults to true. An answerable question needs a document, page, evidence
+    phrase and must-include list; an unanswerable one needs only an `unanswerable_type`.
+    """
     data = path.read_bytes()
     questions = [
         json.loads(line) for line in data.decode("utf-8").splitlines() if line.strip()
     ]
     if not questions:
         raise SafetyError(f"{path.name} has no questions")
-    needed = {"id", "q", "expected_doc", "expected_page", "evidence", "must_include"}
+    answerable_keys = {"expected_doc", "expected_page", "evidence", "must_include"}
     seen: set[int] = set()
     for number, question in enumerate(questions, start=1):
-        missing = needed - question.keys()
+        missing = {"id", "q"} - question.keys()
+        flag = question.get("answerable", True)
+        if not isinstance(flag, bool):
+            raise SafetyError(
+                f"{path.name} line {number}: answerable must be true or false"
+            )
+        if flag:
+            missing |= answerable_keys - question.keys()
+        elif question.get("unanswerable_type") not in UNANSWERABLE_TYPES:
+            raise SafetyError(
+                f"{path.name} line {number}: unanswerable_type must be one of "
+                f"{', '.join(UNANSWERABLE_TYPES)}"
+            )
         if missing:
             raise SafetyError(f"{path.name} line {number} is missing {sorted(missing)}")
         if question["id"] in seen:
             raise SafetyError(f"{path.name} repeats id {question['id']}")
         seen.add(question["id"])
-        if document_names and question["expected_doc"] not in document_names:
+        if flag and document_names and question["expected_doc"] not in document_names:
             raise SafetyError(
                 f"question {question['id']}: unknown document {question['expected_doc']!r}"
             )

@@ -30,6 +30,7 @@ import _backend_path  # noqa: F401  (side effect: backend/ on sys.path)
 from app.ask import NO_ANSWER_MESSAGE
 
 RETRIEVAL_K = 5
+UNANSWERABLE_TYPES = ("out_of_corpus", "near_miss", "false_premise")
 
 Verdict = Literal["yes", "no", "unparsed"]
 

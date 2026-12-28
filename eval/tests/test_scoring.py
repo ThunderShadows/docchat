@@ -334,10 +334,10 @@ def golden() -> list[dict]:
 
 
 def test_golden_file_matches_what_scoring_expects() -> None:
-    rows = golden()
-    assert [r["id"] for r in rows] == list(range(1, 21))
-    assert sum(r["expected_doc"] == "pep-0008.txt" for r in rows) == 10
-    assert sum(r["expected_doc"] == "rfc3339.pdf" for r in rows) == 10
+    rows = [r for r in golden() if r["answerable"]]
+    assert [r["id"] for r in rows] == list(range(1, 37))
+    assert sum(r["expected_doc"] == "pep-0008.txt" for r in rows) == 16
+    assert sum(r["expected_doc"] == "rfc3339.pdf" for r in rows) == 20
     for r in rows:
         assert set(r) == {
             "id",
@@ -346,6 +346,7 @@ def test_golden_file_matches_what_scoring_expects() -> None:
             "expected_page",
             "evidence",
             "must_include",
+            "answerable",
         }
         assert (r["expected_page"] is None) == (r["expected_doc"] == "pep-0008.txt")
         assert "\n" not in r["evidence"]

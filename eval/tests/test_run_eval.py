@@ -689,8 +689,26 @@ def test_write_run_leaves_last_run_alone_when_none_is_given(tmp_path: Path) -> N
 
 def test_the_real_golden_file_loads_and_its_documents_are_known() -> None:
     golden = load_golden(GOLDEN_FILE, ["pep-0008.txt", "rfc3339.pdf"])
-    assert len(golden.questions) == 20 and golden.name == "golden.jsonl"
+    assert len(golden.questions) == 54 and golden.name == "golden.jsonl"
     assert golden.sha256 == hashlib.sha256(GOLDEN_FILE.read_bytes()).hexdigest()
+
+
+def test_unanswerable_questions_need_only_a_type(tmp_path: Path) -> None:
+    refusal = {
+        "id": 2,
+        "q": "How does X work?",
+        "answerable": False,
+        "unanswerable_type": "near_miss",
+    }
+    golden = load_golden(write_golden(tmp_path, [QUESTIONS[0], refusal]))
+    assert [q["id"] for q in golden.questions] == [1, 2]
+    with pytest.raises(SafetyError, match="unanswerable_type"):
+        load_golden(write_golden(tmp_path, [{**refusal, "unanswerable_type": "other"}]))
+    with pytest.raises(SafetyError, match="answerable must be"):
+        load_golden(write_golden(tmp_path, [{**refusal, "answerable": "no"}]))
+    unknown_doc = {**QUESTIONS[0], "id": 3}
+    with pytest.raises(SafetyError, match="unknown document"):
+        load_golden(write_golden(tmp_path, [refusal, unknown_doc]), ["other.txt"])
 
 
 def test_golden_problems_are_refused(tmp_path: Path) -> None:
