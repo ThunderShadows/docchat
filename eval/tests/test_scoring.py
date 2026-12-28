@@ -20,6 +20,7 @@ from scoring import (
     reciprocal_rank,
     refusal_kind,
     score_question,
+    stability,
     summarize,
 )
 
@@ -731,3 +732,30 @@ def test_summarize_a_retrieval_only_run_has_no_answer_metrics() -> None:
     assert m["must_include_rate"] is None and m["faithfulness"] is None
     assert m["hit_rate_at_5"] == 1.0 and m["refusal_accuracy"] == 1.0
     assert m["refusal_matches"]["unanswerable"]["threshold"] == 1
+
+
+def test_stability_reports_mean_min_max_and_how_many_runs_had_a_value() -> None:
+    runs = [
+        {"hit_rate_at_5": 1.0, "faithfulness": 0.9, "errors": 0, "mrr_at_5": None},
+        {"hit_rate_at_5": 0.8, "faithfulness": None, "errors": 2, "mrr_at_5": None},
+        {"hit_rate_at_5": 0.9, "faithfulness": 1.0, "errors": 1, "mrr_at_5": None},
+    ]
+    summary = stability(runs)
+    assert summary["hit_rate_at_5"] == {
+        "mean": pytest.approx(0.9),
+        "min": 0.8,
+        "max": 1.0,
+        "n": 3,
+    }
+    assert summary["faithfulness"] == {
+        "mean": pytest.approx(0.95),
+        "min": 0.9,
+        "max": 1.0,
+        "n": 2,
+    }
+    assert summary["errors"]["max"] == 2
+    assert summary["mrr_at_5"] is None and summary["refusal_accuracy"] is None
+
+
+def test_stability_of_no_runs_is_all_none() -> None:
+    assert set(stability([]).values()) == {None}

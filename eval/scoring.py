@@ -384,3 +384,42 @@ def summarize(results: Sequence[QuestionResult]) -> dict[str, Any]:
         "p50_latency_ms": percentile(latencies, 50),
         "p95_latency_ms": percentile(latencies, 95),
     }
+
+
+STABILITY_KEYS = (
+    "hit_rate_at_5",
+    "mrr_at_5",
+    "ndcg_at_5",
+    "must_include_rate",
+    "faithfulness",
+    "false_refusal_rate",
+    "refusal_accuracy",
+    "fabrication_rate",
+    "errors",
+    "p50_latency_ms",
+    "p95_latency_ms",
+)
+
+
+def stability(
+    metrics: Sequence[Mapping[str, Any]],
+) -> dict[str, dict[str, int | float] | None]:
+    """Mean, min and max of the key metrics over several runs of the same question set.
+
+    A metric that is None in every run (it does not apply) is None here; one that is None
+    in some runs is summarised over the runs where it has a value, and `n` says how many.
+    """
+    summary: dict[str, dict[str, int | float] | None] = {}
+    for key in STABILITY_KEYS:
+        values = [m[key] for m in metrics if m.get(key) is not None]
+        summary[key] = (
+            {
+                "mean": sum(values) / len(values),
+                "min": min(values),
+                "max": max(values),
+                "n": len(values),
+            }
+            if values
+            else None
+        )
+    return summary

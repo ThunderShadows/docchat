@@ -13,6 +13,7 @@ What it guarantees:
 from __future__ import annotations
 
 import math
+import re
 import sys
 from collections.abc import Callable, Sequence
 from dataclasses import dataclass
@@ -43,7 +44,8 @@ FORBIDDEN_QUERY_KEYS = frozenset({"host", "hostaddr", "dbname", "service"})
 ALLOWED_CHUNKING = {500: 50, 800: 100}
 RETRIEVAL_K = 5
 DEFAULT_MIN_SCORE: float = Settings.model_fields["retrieval_min_score"].default
-DEFAULT_MAX_CALLS = 150
+DEFAULT_MAX_CALLS = 200
+MAX_RUNS = 10
 EMBED_BATCH_TEXTS = 20
 EMBED_PAUSE_SECONDS = 20
 CHAT_GAP_SECONDS = 6
@@ -270,6 +272,22 @@ class Plan:
     ingest_timeout: int = INGEST_TIMEOUT_SECONDS
     retry_attempts: int = RETRY_EXTRA_ATTEMPTS
     retry_wait: int = RETRY_WAIT_SECONDS
+    answerable: int | None = None
+    runs: int = 1
+    retrieval_only: bool = False
+
+    @property
+    def answerable_questions(self) -> int:
+        return self.questions if self.answerable is None else self.answerable
+
+    @property
+    def unanswerable_questions(self) -> int:
+        return self.questions - self.answerable_questions
+
+    @property
+    def detailed(self) -> bool:
+        """True when the plan has more to say than a plain one-pass run of answerable questions."""
+        return self.answerable is not None or self.runs > 1 or self.retrieval_only
 
     @property
     def retry_calls_max(self) -> int:
@@ -313,11 +331,11 @@ class Plan:
 
     @property
     def chat_calls_max(self) -> int:
-        return self.questions
+        return 0 if self.retrieval_only else self.questions * self.runs
 
     @property
     def judge_calls_max(self) -> int:
-        return self.questions
+        return 0 if self.retrieval_only else self.answerable_questions * self.runs
 
     @property
     def total_calls_max(self) -> int:
@@ -335,8 +353,18 @@ def plan_run(
     questions: int,
     judge_model: str,
     grok_key_ignored: bool = False,
+    *,
+    answerable: int | None = None,
+    runs: int = 1,
+    retrieval_only: bool = False,
+    label: str | None = None,
 ) -> Plan:
-    """Exact counts from chunking the documents locally. Refuses settings that are not an eval's."""
+    """Exact counts from chunking the documents locally. Refuses settings that are not an eval's.
+
+    `answerable` is how many of the questions have an answer in the documents (only those
+    are judged). `runs` repeats the question pass; `retrieval_only` makes no chat or judge
+    calls at all.
+    """
     db_name, db_host = database_label(settings.database_url)
     if db_name != EVAL_DB_NAME:
         raise SafetyError(
@@ -354,6 +382,16 @@ def plan_run(
         raise SafetyError("the plan's chat chain is not gemini only")
     if questions < 1:
         raise SafetyError("there are no questions to run")
+    if answerable is not None and not 0 <= answerable <= questions:
+        raise SafetyError("the answerable count must be between 0 and the questions")
+    if isinstance(runs, bool) or not isinstance(runs, int) or not 1 <= runs <= MAX_RUNS:
+        raise SafetyError(f"--runs must be a whole number from 1 to {MAX_RUNS}")
+    if retrieval_only and runs > 1:
+        raise SafetyError(
+            "--runs needs generated answers; it cannot go with --retrieval-only"
+        )
+    if label is not None and not re.fullmatch(r"[a-z0-9][a-z0-9-]{0,60}", label):
+        raise SafetyError("--label may use only lowercase letters, digits and hyphens")
 
     doc_plans = []
     for doc in documents:
@@ -368,7 +406,7 @@ def plan_run(
             )
         )
     return Plan(
-        label=f"chunk{settings.chunk_size}",
+        label=label or f"chunk{settings.chunk_size}",
         db_name=db_name,
         db_host=db_host,
         embedding_model=settings.embedding_model,
@@ -382,6 +420,9 @@ def plan_run(
         docs=tuple(doc_plans),
         questions=questions,
         grok_key_ignored=grok_key_ignored,
+        answerable=answerable,
+        runs=runs,
+        retrieval_only=retrieval_only,
     )
 
 
@@ -395,6 +436,48 @@ def enforce_cap(plan: Plan, max_calls: int = DEFAULT_MAX_CALLS) -> None:
         )
 
 
+def _mode_lines(plan: Plan) -> list[str]:
+    if not plan.detailed:
+        return []
+    if plan.retrieval_only:
+        mode = "retrieval only: embeds and retrieves, no chat or judge calls"
+    else:
+        passes = "1 pass" if plan.runs == 1 else f"{plan.runs} passes"
+        mode = f"full run, {passes} over the questions"
+    return [
+        f"  mode            {mode}",
+        (
+            f"  questions       {plan.questions} ({plan.answerable_questions} answerable, "
+            f"{plan.unanswerable_questions} unanswerable)"
+        ),
+    ]
+
+
+def _call_lines(plan: Plan) -> list[str]:
+    if not plan.detailed:
+        return [
+            f"    answers               at most {plan.chat_calls_max}",
+            f"    judge verdicts        at most {plan.judge_calls_max}",
+        ]
+    if plan.retrieval_only:
+        return [
+            "    answers               none (retrieval only)",
+            "    judge verdicts        none (retrieval only)",
+        ]
+    return [
+        (
+            f"    answers               at most {plan.chat_calls_max} "
+            f"({plan.questions} questions x {plan.runs}; none for a question "
+            "with nothing above the minimum score)"
+        ),
+        (
+            f"    judge verdicts        at most {plan.judge_calls_max} "
+            f"({plan.answerable_questions} answerable questions x {plan.runs}; "
+            "unanswerable questions are not judged)"
+        ),
+    ]
+
+
 def format_plan(plan: Plan) -> str:
     lines = [
         f"Evaluation run {plan.label}  (nothing has been called yet)",
@@ -405,6 +488,7 @@ def format_plan(plan: Plan) -> str:
         f"  judge model     {plan.judge_model}  (temperature 0)",
         f"  chunking        {plan.chunk_size} characters, overlap {plan.chunk_overlap}",
         f"  retrieval       top {plan.k}, minimum score {plan.min_score}",
+        *_mode_lines(plan),
         "",
         "  documents",
     ]
@@ -424,8 +508,7 @@ def format_plan(plan: Plan) -> str:
             f"({plan.doc_texts} texts, up to {plan.embed_batch} per request)"
         ),
         f"    question embeddings   {plan.query_embeds}",
-        f"    answers               at most {plan.chat_calls_max}",
-        f"    judge verdicts        at most {plan.judge_calls_max}",
+        *_call_lines(plan),
         f"    total                 at most {plan.total_calls_max}",
         "",
         (
@@ -470,6 +553,17 @@ def format_plan(plan: Plan) -> str:
         f"  Limits: {RATE_LIMITS_URL}",
         "  The run stops at the first rate-limit error and saves a partial run marked incomplete.",
     ]
+    if plan.retrieval_only:
+        chat_only = ("  Chat calls", "  Server errors", "  Time limits")
+        lines = [line for line in lines if not line.startswith(chat_only)]
+        lines = [
+            "  chat model      not called (retrieval only)"
+            if line.startswith("  chat model")
+            else "  judge model     not called (retrieval only)"
+            if line.startswith("  judge model")
+            else line
+            for line in lines
+        ]
     if plan.grok_key_ignored:
         lines.append("  A Grok key was found in the settings and is ignored.")
     return "\n".join(lines)
