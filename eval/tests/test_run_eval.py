@@ -241,14 +241,17 @@ def make_run(
     docs = documents()
     golden = load_golden(write_golden(tmp_path, parts.pop("questions", QUESTIONS)))
     judge = parts.pop("judge", None) or FakeJudge()
-    plan = plan_run(settings, docs, len(golden.questions), judge.model)
+    plan_options = parts.pop("plan_options", {})
+    plan = plan_run(settings, docs, len(golden.questions), judge.model, **plan_options)
     last_run = tmp_path / "last_run.json"
+    retrieval_only = plan_options.get("retrieval_only", False)
+    llm = parts.pop("llm", None) or ScriptedLlm()
     return run_evaluation(
         conn=conn,
         settings=settings,
         embedder=parts.pop("embedder", None) or WordEmbedder(),
-        llm=parts.pop("llm", None) or ScriptedLlm(),
-        judge=judge,
+        llm=None if retrieval_only else llm,
+        judge=None if retrieval_only else judge,
         documents=docs,
         golden=golden,
         plan=plan,
@@ -307,6 +310,9 @@ def test_the_run_file_has_the_agreed_shape(tmp_path: Path, conn: Any) -> None:
         "settings", "dataset", "calls", "metrics", "questions",
     }  # fmt: skip
     assert run["settings"] == {
+        "mode": "full",
+        "runs": 1,
+        "refusal_rule": run["settings"]["refusal_rule"],
         "chunk_size": 500,
         "chunk_overlap": 50,
         "retrieval_k": 5,
@@ -335,9 +341,14 @@ def test_the_run_file_has_the_agreed_shape(tmp_path: Path, conn: Any) -> None:
         len(d["sha256"]) == 64 and d["chunks"] >= 1 for d in dataset["documents"]
     )
     assert set(run["metrics"]) == {
-        "questions", "hits", "hit_rate_at_5", "evidence_found", "must_include_ok",
-        "must_include_rate", "faithful_yes", "faithful_no", "unparsed", "idk", "errors",
-        "faithfulness",
+        "questions", "answerable_questions", "hits", "hit_rate_at_5", "mrr_at_5",
+        "ndcg_at_5", "evidence_found", "must_include_ok", "must_include_rate",
+        "faithful_yes", "faithful_no", "unparsed", "idk", "errors", "answerable_errors",
+        "total_errors", "faithfulness",
+        "false_refusals", "false_refusal_rate", "refusal_matches",
+        "unanswerable_questions", "unanswerable_errors", "refused", "corrected",
+        "corrected_uncited", "refusal_accuracy", "refusal_only_accuracy",
+        "fabrication_rate", "refusal_by_type", "p50_latency_ms", "p95_latency_ms",
     }  # fmt: skip
 
 
@@ -352,7 +363,8 @@ def test_each_question_keeps_what_is_needed_to_audit_it(
     assert set(first) == {
         "id", "q", "retrieved", "context", "expected_doc", "expected_page", "answer",
         "judge_raw", "hit", "evidence_found", "must_include_ok", "idk", "faithful", "error",
-        "attempts", "latency_ms",
+        "attempts", "latency_ms", "answerable", "refusal", "reciprocal_rank", "ndcg",
+        "relevant_chunks",
     }  # fmt: skip
     assert first["attempts"] == {"answer": 1, "judge": 1}
     assert first["answer"] == "The limit is seventy nine characters [1]."
@@ -689,8 +701,26 @@ def test_write_run_leaves_last_run_alone_when_none_is_given(tmp_path: Path) -> N
 
 def test_the_real_golden_file_loads_and_its_documents_are_known() -> None:
     golden = load_golden(GOLDEN_FILE, ["pep-0008.txt", "rfc3339.pdf"])
-    assert len(golden.questions) == 20 and golden.name == "golden.jsonl"
+    assert len(golden.questions) == 54 and golden.name == "golden.jsonl"
     assert golden.sha256 == hashlib.sha256(GOLDEN_FILE.read_bytes()).hexdigest()
+
+
+def test_unanswerable_questions_need_only_a_type(tmp_path: Path) -> None:
+    refusal = {
+        "id": 2,
+        "q": "How does X work?",
+        "answerable": False,
+        "unanswerable_type": "near_miss",
+    }
+    golden = load_golden(write_golden(tmp_path, [QUESTIONS[0], refusal]))
+    assert [q["id"] for q in golden.questions] == [1, 2]
+    with pytest.raises(SafetyError, match="unanswerable_type"):
+        load_golden(write_golden(tmp_path, [{**refusal, "unanswerable_type": "other"}]))
+    with pytest.raises(SafetyError, match="answerable must be"):
+        load_golden(write_golden(tmp_path, [{**refusal, "answerable": "no"}]))
+    unknown_doc = {**QUESTIONS[0], "id": 3}
+    with pytest.raises(SafetyError, match="unknown document"):
+        load_golden(write_golden(tmp_path, [refusal, unknown_doc]), ["other.txt"])
 
 
 def test_golden_problems_are_refused(tmp_path: Path) -> None:
@@ -1883,3 +1913,422 @@ def test_the_summary_for_a_clean_run_mentions_last_run(
     code, lines = rec.run(tmp_path, "--chunk-size", "500", "--yes")
     assert code == 0 and lines[-1].endswith("and last_run.json")
     assert (tmp_path / "last_run.json").exists()
+
+
+FAR = {
+    "id": 4,
+    "q": "Explain quantum entanglement of photons",
+    "answerable": False,
+    "unanswerable_type": "out_of_corpus",
+}
+CLOSE = {
+    "id": 5,
+    "q": "Is the maximum line length seventy nine characters in the leap seconds?",
+    "answerable": False,
+    "unanswerable_type": "near_miss",
+}
+MIXED = [QUESTIONS[0], FAR, CLOSE]
+
+
+def test_unanswerable_questions_are_scored_for_refusal_and_never_judged(
+    tmp_path: Path, conn: Any
+) -> None:
+    judge, llm = FakeJudge(), ScriptedLlm()
+    run = make_run(
+        tmp_path,
+        conn,
+        questions=MIXED,
+        judge=judge,
+        llm=llm,
+        plan_options={"answerable": 1},
+    ).run
+    metrics = run["metrics"]
+    assert (
+        metrics["answerable_questions"] == 1 and metrics["unanswerable_questions"] == 2
+    )
+    assert (metrics["refused"], metrics["corrected"]) == (1, 0)
+    assert metrics["refusal_accuracy"] == 0.5 and metrics["fabrication_rate"] == 0.5
+    assert metrics["refusal_by_type"]["out_of_corpus"]["refused"] == 1
+    assert metrics["refusal_by_type"]["near_miss"]["refused"] == 0
+    assert len(judge.calls) == 1 and len(llm.calls) == 2
+    far, close = run["questions"][1], run["questions"][2]
+    assert far["answerable"] is False and far["refusal"] == "message"
+    assert far["unanswerable_type"] == "out_of_corpus" and "expected_doc" not in far
+    assert close["refusal"] is None and close["faithful"] is None
+    assert run["calls"]["judge"] == 1 and run["calls"]["answers"] == 2
+
+
+def test_ranking_metrics_use_the_relevant_chunks_in_the_database(
+    tmp_path: Path, conn: Any
+) -> None:
+    run = make_run(tmp_path, conn).run
+    first = run["questions"][0]
+    assert first["relevant_chunks"] == 1
+    assert first["reciprocal_rank"] == 1.0 and first["ndcg"] == 1.0
+    assert run["metrics"]["mrr_at_5"] is not None
+    assert run["metrics"]["ndcg_at_5"] is not None
+    assert isinstance(run["metrics"]["p50_latency_ms"], int)
+
+
+def test_retrieval_only_makes_no_chat_or_judge_call(tmp_path: Path, conn: Any) -> None:
+    judge, llm = FakeJudge(), ScriptedLlm()
+    outcome = make_run(
+        tmp_path,
+        conn,
+        questions=MIXED,
+        judge=judge,
+        llm=llm,
+        plan_options={"answerable": 1, "retrieval_only": True},
+    )
+    run = outcome.run
+    assert judge.calls == [] and llm.calls == []
+    assert run["calls"] == {"query_embeddings": 3, "answers": 0, "judge": 0}
+    assert run["settings"]["mode"] == "retrieval_only"
+    assert run["settings"]["answer_model"] is None
+    assert run["settings"]["judge_model"] is None
+    metrics = run["metrics"]
+    assert metrics["hit_rate_at_5"] == 1.0 and metrics["mrr_at_5"] == 1.0
+    assert metrics["must_include_rate"] is None and metrics["faithfulness"] is None
+    assert metrics["refusal_matches"]["unanswerable"] == {
+        "message": 0,
+        "phrase": 0,
+        "threshold": 1,
+    }
+    assert metrics["refusal_accuracy"] == 0.5
+    assert all(record["answer"] is None for record in run["questions"])
+    assert outcome.complete and not outcome.clean
+    assert not (tmp_path / "last_run.json").exists()
+
+
+def test_a_full_run_needs_the_model_and_the_judge(tmp_path: Path, conn: Any) -> None:
+    settings = build_eval_settings(base_settings(), 500)
+    docs = documents()
+    golden = load_golden(write_golden(tmp_path))
+    plan = plan_run(settings, docs, len(golden.questions), "judge-model-x")
+    with pytest.raises(SafetyError, match="answering model and the judge"):
+        run_evaluation(
+            conn=conn,
+            settings=settings,
+            embedder=WordEmbedder(),
+            llm=None,
+            judge=None,
+            documents=docs,
+            golden=golden,
+            plan=plan,
+            runs_dir=tmp_path / "runs",
+            last_run_path=tmp_path / "last_run.json",
+        )
+
+
+def test_several_runs_ingest_once_and_report_their_stability(
+    tmp_path: Path, conn: Any
+) -> None:
+    embedder, llm, judge = WordEmbedder(), ScriptedLlm(), FakeJudge()
+    outcome = make_run(
+        tmp_path,
+        conn,
+        embedder=embedder,
+        llm=llm,
+        judge=judge,
+        plan_options={"runs": 3},
+    )
+    run = outcome.run
+    assert embedder.document_calls == 2 and len(embedder.queries) == 3
+    assert len(run["extra_runs"]) == 2 and [e["run"] for e in run["extra_runs"]] == [
+        2,
+        3,
+    ]
+    assert (run["runs_planned"], run["runs_finished"]) == (3, 3)
+    hit = run["stability"]["hit_rate_at_5"]
+    assert hit["n"] == 3 and hit["min"] == hit["max"] == hit["mean"]
+    assert run["settings"]["runs"] == 3
+    assert len(run["questions"]) == 3 and len(run["extra_runs"][1]["questions"]) == 3
+    assert len(llm.calls) == 3 * 3 - 3 * 1 and len(judge.calls) == 3 * 2
+    assert outcome.complete and outcome.clean
+
+
+def test_a_rate_limit_in_a_later_run_keeps_the_finished_runs(
+    tmp_path: Path, conn: Any
+) -> None:
+    first_pass_calls = 2
+    outcome = make_run(
+        tmp_path,
+        conn,
+        llm=ScriptedLlm(fail_at=first_pass_calls + 1),
+        plan_options={"runs": 2},
+    )
+    run = outcome.run
+    assert not outcome.complete and not outcome.clean
+    assert run["runs_planned"] == 2 and run["runs_finished"] == 1
+    assert len(run["questions"]) == 3 and len(run["extra_runs"][0]["questions"]) == 0
+    assert run["stopped"]["stage"] == "answer"
+    assert run["stability"]["hit_rate_at_5"]["n"] == 1
+
+
+def test_plan_only_for_retrieval_only_shows_zero_chat_calls(tmp_path: Path) -> None:
+    rec = Recorder()
+    code, lines = rec.run(tmp_path, "--chunk-size", "800", "--retrieval-only", "--plan")
+    text = "\n".join(lines)
+    assert code == 0 and rec.events == []
+    assert "retrieval only: embeds and retrieves, no chat or judge calls" in text
+    assert "answers               none (retrieval only)" in text
+    assert "judge verdicts        none (retrieval only)" in text
+    assert "Chat calls (answers and judge)" not in text
+    assert "chunk800-retrieval" in text
+
+
+def test_plan_shows_the_exact_call_budget_for_several_runs(tmp_path: Path) -> None:
+    rec = Recorder()
+    code, lines = rec.run(
+        tmp_path, "--chunk-size", "800", "--runs", "3", "--plan", "--max-calls", "1000"
+    )
+    text = "\n".join(lines)
+    assert code == 0 and rec.events == []
+    assert "full run, 3 passes over the questions" in text
+    assert "questions       3 (3 answerable, 0 unanswerable)" in text
+    assert "answers               at most 9 (3 questions x 3;" in text
+    assert "judge verdicts        at most 9 (3 answerable questions x 3;" in text
+
+
+def test_several_runs_over_the_cap_are_refused_before_anything_is_built(
+    tmp_path: Path,
+) -> None:
+    rec = Recorder()
+    code, _ = rec.run(
+        tmp_path, "--chunk-size", "800", "--runs", "5", "--max-calls", "20", "--yes"
+    )
+    assert code == 1 and rec.events == []
+
+
+def test_runs_and_retrieval_only_cannot_be_combined(tmp_path: Path) -> None:
+    rec = Recorder()
+    code, _ = rec.run(
+        tmp_path, "--chunk-size", "800", "--runs", "2", "--retrieval-only", "--plan"
+    )
+    assert code == 1 and rec.events == []
+
+
+def test_a_retrieval_only_run_builds_no_model_and_no_judge(
+    tmp_path: Path, conn: Any
+) -> None:
+    rec = Recorder()
+    code, lines = rec.run(
+        tmp_path, "--chunk-size", "800", "--retrieval-only", "--yes", "--label", "probe"
+    )
+    assert code == 0
+    assert rec.events == ["embedder", "connect"]
+    assert len(list((tmp_path / "runs").glob("*-probe.json"))) == 1
+    assert not (tmp_path / "last_run.json").exists()
+    assert "a retrieval-only run is a probe" in lines[-1]
+    assert any("MRR@5" in line for line in lines)
+
+
+def test_a_run_needs_a_chunk_size(tmp_path: Path) -> None:
+    rec = Recorder()
+    code, _ = rec.run(tmp_path, "--plan")
+    assert code == 1 and rec.events == []
+
+
+def test_the_summary_shows_refusal_numbers_with_how_each_refusal_matched(
+    tmp_path: Path, conn: Any
+) -> None:
+    run = make_run(tmp_path, conn, questions=MIXED, plan_options={"answerable": 1}).run
+    text = run_eval.format_summary(run)
+    assert "MRR@5" in text and "nDCG@5" in text
+    assert "refusal accuracy   0.50  (refused 1, corrected 0 of 2 scored)" in text
+    assert "fabrication rate   0.50" in text
+    assert "out_of_corpus" in text and "near_miss" in text
+    assert "refusals matched by message/phrase/threshold" in text
+    assert "latency            p50" in text
+
+
+def judged_run(tmp_path: Path, conn: Any) -> Path:
+    outcome = make_run(tmp_path, conn)
+    return outcome.path
+
+
+def test_export_audit_writes_a_checklist_without_the_judge_verdict(
+    tmp_path: Path, conn: Any
+) -> None:
+    run_path = judged_run(tmp_path, conn)
+    lines: list[str] = []
+    code = run_eval.main(
+        ["--export-audit", "2", "--run-file", str(run_path), "--audit-seed", "3"],
+        audits_dir=tmp_path / "audits",
+        out=lines.append,
+    )
+    assert code == 0 and "Wrote 2 items" in lines[0]
+    written = sorted((tmp_path / "audits").iterdir())
+    assert [p.suffix for p in written] == [".json", ".md"]
+    audit = json.loads(written[0].read_text())
+    assert len(audit["items"]) == 2 and audit["seed"] == 3
+    assert all(item["human_label"] is None for item in audit["items"])
+    markdown = written[1].read_text()
+    assert "judge_verdict" not in markdown and "faithful   - [ ] unfaithful" in markdown
+
+
+def test_export_audit_refuses_more_items_than_were_judged(
+    tmp_path: Path, conn: Any, capsys: pytest.CaptureFixture[str]
+) -> None:
+    run_path = judged_run(tmp_path, conn)
+    code = run_eval.main(
+        ["--export-audit", "50", "--run-file", str(run_path)],
+        audits_dir=tmp_path / "audits",
+    )
+    assert code == 1 and "fewer than 50" in capsys.readouterr().err
+    assert not (tmp_path / "audits").exists()
+
+
+def test_score_audit_reports_the_judge_against_the_labels(tmp_path: Path) -> None:
+    audit = {
+        "run_id": "r",
+        "items": [
+            {"id": 1, "judge_verdict": "yes", "human_label": "faithful"},
+            {"id": 2, "judge_verdict": "yes", "human_label": "unfaithful"},
+            {"id": 3, "judge_verdict": "no", "human_label": "unfaithful"},
+            {"id": 4, "judge_verdict": "yes", "human_label": None},
+        ],
+    }
+    path = tmp_path / "audit.json"
+    path.write_text(json.dumps(audit))
+    lines: list[str] = []
+    assert run_eval.main(["--score-audit", str(path)], out=lines.append) == 0
+    text = "\n".join(lines)
+    assert "3 of 4 items labelled" in text and "TPR         1.00" in text
+    assert "TNR         0.50" in text and "1 item(s) have no label" in text
+
+
+def test_the_progress_line_shows_no_must_include_verdict_when_nothing_was_generated() -> (
+    None
+):
+    from scoring import QuestionResult
+
+    retrieved = QuestionResult(7, True, False, False, False, None, generated=False)
+    answered = QuestionResult(8, True, True, True, False, "yes", generated=True)
+    missed = QuestionResult(9, True, True, False, False, "yes", generated=True)
+    assert "hit=Y must=- " in run_eval._progress_line(1, 3, retrieved)
+    assert "must=Y " in run_eval._progress_line(2, 3, answered)
+    assert "must=N " in run_eval._progress_line(3, 3, missed)
+
+
+class ScriptedGenaiClient:
+    """A stand-in Gemini client that works through a script of failures and replies, one per
+    call, and records every call (a fake network that times out)."""
+
+    def __init__(self, *script: BaseException | str) -> None:
+        self.script = list(script)
+        self.calls: list[dict[str, Any]] = []
+        self.models = self
+
+    def generate_content(self, **kwargs: Any) -> Any:
+        self.calls.append(kwargs)
+        step = self.script.pop(0)
+        if isinstance(step, BaseException):
+            raise step
+        return type("Reply", (), {"text": step})()
+
+
+def test_the_judge_tries_a_timed_out_call_once_more_and_returns_the_reply() -> None:
+    import httpx2
+
+    client = ScriptedGenaiClient(httpx2.ReadTimeout("slow"), "yes")
+    assert GeminiJudge("k", "m", client=client).verdict("s", "u") == "yes"
+    assert len(client.calls) == 2 and client.calls[0] == client.calls[1]
+
+
+@pytest.mark.parametrize("module_name", ["httpx", "httpx2"])
+def test_the_judge_gives_up_after_two_timed_out_tries(module_name: str) -> None:
+    import importlib
+
+    module = importlib.import_module(module_name)
+    client = ScriptedGenaiClient(
+        module.ReadTimeout("slow"), module.ConnectTimeout("slow")
+    )
+    with pytest.raises(JudgeError, match="on all 2 tries") as error:
+        GeminiJudge("k", "m", client=client).verdict("s", "u")
+    assert error.value.status is None and len(client.calls) == 2
+    assert not run_eval.is_server_error(error.value)
+    assert not run_eval.is_rate_limit(error.value)
+
+
+def test_the_judge_does_not_retry_an_api_error_at_the_network_level() -> None:
+    broken = genai_errors.ServerError(
+        503, {"error": {"message": "busy", "status": "Y"}}
+    )
+    client = ScriptedGenaiClient(broken, "yes")
+    with pytest.raises(JudgeError, match="HTTP 503"):
+        GeminiJudge("k", "m", client=client).verdict("s", "u")
+    assert len(client.calls) == 1
+    limited = genai_errors.ClientError(429, {"error": {"message": "q", "status": "X"}})
+    client = ScriptedGenaiClient(limited, "yes")
+    with pytest.raises(JudgeRateLimitError):
+        GeminiJudge("k", "m", client=client).verdict("s", "u")
+    assert len(client.calls) == 1
+
+
+def test_the_judge_client_gets_a_30_second_network_timeout(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    seen: list[dict[str, Any]] = []
+
+    def fake_client(**kwargs: Any) -> Any:
+        seen.append(kwargs)
+        return ScriptedGenaiClient("yes")
+
+    monkeypatch.setattr(run_eval.genai, "Client", fake_client)
+    GeminiJudge("key", "m")
+    GeminiJudge("key", "m", timeout_seconds=12)
+    assert [call["http_options"].timeout for call in seen] == [30000, 12000]
+    assert safety.JUDGE_HTTP_TIMEOUT_SECONDS == 30 and safety.JUDGE_NETWORK_TRIES == 2
+
+
+def test_both_judge_tries_fit_inside_the_step_limit() -> None:
+    worst = safety.JUDGE_HTTP_TIMEOUT_SECONDS * safety.JUDGE_NETWORK_TRIES
+    assert worst < safety.QUESTION_TIMEOUT_SECONDS
+
+
+def test_the_judge_prompt_model_and_temperature_are_unchanged() -> None:
+    client = ScriptedGenaiClient("yes")
+    GeminiJudge("k", "judge-model", client=client).verdict("the system", "the user")
+    call = client.calls[0]
+    assert call["model"] == "judge-model" and call["contents"] == "the user"
+    assert call["config"].system_instruction == "the system"
+    assert call["config"].temperature == run_eval.JUDGE_TEMPERATURE == 0
+
+
+def test_a_run_absorbs_one_judge_timeout_and_records_no_error(
+    tmp_path: Path, conn: Any
+) -> None:
+    import httpx2
+
+    slow_once = GeminiJudge(
+        "k",
+        "judge-model-x",
+        client=ScriptedGenaiClient(httpx2.ReadTimeout("slow"), "yes"),
+    )
+    run = make_run(tmp_path, conn, judge=slow_once).run
+    first = run["questions"][0]
+    assert first["error"] is None and first["faithful"] == "yes"
+    assert first["attempts"]["judge"] == 1
+
+
+def test_a_run_records_a_judge_that_times_out_twice_and_goes_on(
+    tmp_path: Path, conn: Any
+) -> None:
+    import httpx2
+
+    class AlwaysSlow(GeminiJudge):
+        def __init__(self) -> None:
+            super().__init__(
+                "k",
+                "judge-model-x",
+                client=ScriptedGenaiClient(*[httpx2.ReadTimeout("slow")] * 8),
+            )
+
+    run = make_run(tmp_path, conn, judge=AlwaysSlow()).run
+    assert run["complete"] and run["metrics"]["total_errors"] >= 1
+    first = run["questions"][0]
+    assert first["error"].startswith(
+        "judge: JudgeError: judge: ReadTimeout on all 2 tries"
+    )
+    assert len(run["questions"]) == 3

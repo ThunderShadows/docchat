@@ -269,7 +269,7 @@ def test_constants_are_the_decided_ones() -> None:
         == 0.55
         == Settings.model_fields["retrieval_min_score"].default
     )
-    assert DEFAULT_MAX_CALLS == 150
+    assert DEFAULT_MAX_CALLS == 200
     assert (safety.EMBED_BATCH_TEXTS, safety.EMBED_PAUSE_SECONDS) == (20, 20)
     assert safety.CHAT_GAP_SECONDS == 6
     assert (safety.QUESTION_TIMEOUT_SECONDS, safety.INGEST_TIMEOUT_SECONDS) == (
@@ -585,7 +585,7 @@ def test_the_cap_refuses_a_bigger_plan_and_allows_an_equal_one() -> None:
     with pytest.raises(SafetyError, match="at least 1"):
         enforce_cap(plan, 0)
     with pytest.raises(SafetyError):
-        enforce_cap(make_plan(500, questions=60))
+        enforce_cap(make_plan(500, questions=80))
 
 
 def test_the_printout_shows_the_whole_plan() -> None:
@@ -690,3 +690,75 @@ def test_the_worst_case_of_the_retries_is_worked_out_from_the_plan() -> None:
     assert small.retry_calls_max == 12 and small.retry_wait_minutes_max == 3.0
     assert plan.total_calls_max == 66
     safety.enforce_cap(plan, 66)
+
+
+def test_plan_counts_answerable_questions_runs_and_retrieval_only() -> None:
+    plan = make_plan(800, questions=54, answerable=36)
+    assert plan.answerable_questions == 36 and plan.unanswerable_questions == 18
+    assert (plan.chat_calls_max, plan.judge_calls_max) == (54, 36)
+    assert plan.total_calls_max == plan.doc_embed_requests + 54 + 54 + 36
+    triple = make_plan(800, questions=54, answerable=36, runs=3)
+    assert (triple.chat_calls_max, triple.judge_calls_max) == (162, 108)
+    assert triple.query_embeds == 54
+    only = make_plan(800, questions=54, answerable=36, retrieval_only=True)
+    assert (only.chat_calls_max, only.judge_calls_max) == (0, 0)
+    assert only.total_calls_max == only.doc_embed_requests + 54
+    assert only.retry_calls_max == 0
+
+
+def test_the_default_cap_fits_one_54_question_run_but_not_three() -> None:
+    enforce_cap(make_plan(800, questions=54, answerable=36))
+    with pytest.raises(SafetyError, match="above the cap of 200"):
+        enforce_cap(make_plan(800, questions=54, answerable=36, runs=3))
+    enforce_cap(make_plan(800, questions=54, answerable=36, runs=3), 400)
+
+
+def test_plan_options_are_checked() -> None:
+    with pytest.raises(SafetyError, match="--runs must be"):
+        make_plan(500, runs=0)
+    with pytest.raises(SafetyError, match="--runs must be"):
+        make_plan(500, runs=safety.MAX_RUNS + 1)
+    with pytest.raises(SafetyError, match="--runs must be"):
+        make_plan(500, runs=True)
+    with pytest.raises(SafetyError, match="cannot go with --retrieval-only"):
+        make_plan(500, runs=2, retrieval_only=True)
+    with pytest.raises(SafetyError, match="answerable count"):
+        make_plan(500, questions=5, answerable=6)
+    with pytest.raises(SafetyError, match="--label"):
+        make_plan(500, label="Bad Label")
+    assert make_plan(500, label="baseline-v2-vector").label == "baseline-v2-vector"
+
+
+def test_the_printout_says_how_the_call_budget_is_built() -> None:
+    text = format_plan(make_plan(800, questions=54, answerable=36, runs=2))
+    assert "mode            full run, 2 passes over the questions" in text
+    assert "questions       54 (36 answerable, 18 unanswerable)" in text
+    assert "answers               at most 108 (54 questions x 2;" in text
+    assert "judge verdicts        at most 72 (36 answerable questions x 2;" in text
+    assert "unanswerable questions are not judged" in text
+
+
+def test_the_retrieval_only_printout_has_no_chat_paragraphs() -> None:
+    text = format_plan(make_plan(800, questions=54, answerable=36, retrieval_only=True))
+    assert "mode            retrieval only" in text
+    assert "chat model      not called (retrieval only)" in text
+    assert "judge model     not called (retrieval only)" in text
+    assert "Chat calls (answers and judge)" not in text
+    assert "Server errors:" not in text and "Time limits:" not in text
+
+
+def test_a_plain_plan_keeps_the_old_printout() -> None:
+    text = format_plan(make_plan(500))
+    assert "mode  " not in text and "answerable" not in text
+    assert "answers               at most 20" in text
+
+
+def test_the_printout_explains_the_judge_network_timeout() -> None:
+    text = format_plan(make_plan(800, questions=54, answerable=36))
+    assert (
+        "Judge calls: each try has its own 30 s network timeout and is tried once more "
+        "if the network times out (2 tries at most), inside the 120 s step limit."
+        in text
+    )
+    only = format_plan(make_plan(800, questions=54, answerable=36, retrieval_only=True))
+    assert "Judge calls:" not in only

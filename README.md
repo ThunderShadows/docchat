@@ -83,7 +83,39 @@ Please take that with some salt:
 - The timeout in the 800 run was Gemini being slow, not a bug in retrieval. I didn't rerun it, so the table shows it as it happened.
 - Both runs used Gemini's free tier on 22 Dec 2026. The saved results are in `eval/runs/`.
 
-To run it yourself (it uses your Gemini quota): `backend/.venv/bin/python eval/run_eval.py`.
+### The 54-question set
+
+The 20-question set above only had answerable questions. I later wrote a bigger one with 54: 36 answerable questions plus 18 that the documents cannot answer, to check that the app says so instead of making something up. The 18 are 6 out-of-corpus questions (a topic neither document covers), 6 near misses (close to the documents but not in them) and 6 false premises (the question assumes something the documents contradict). One run on 28 Dec 2026 with Gemini's free tier, 800-character chunks, top 5 chunks:
+
+| Metric | Result | Target | |
+|---|---|---|---|
+| Hit rate @5 (answerable) | 36/36 (1.00) | at least 0.90 | pass |
+| MRR @5, nDCG @5 | 0.85, 0.77 | none | |
+| Must-include (answerable) | 36/36 | none | |
+| Faithfulness (answerable, judged) | 36/36 (1.00) | at least 0.90 | pass |
+| False refusals (answerable questions refused) | 0/36 (0.00) | at most 0.10 | pass |
+| Refusal accuracy (unanswerable), 0 errored questions | 18/18 (1.00): 16 refused + 2 corrected | at least 0.85 | pass |
+| Fabricated answers (unanswerable) | 0/18 | none | |
+| Answer time, p50 / p95 | 5.5 s / 25.8 s | none | |
+
+| Unanswerable type | Refused | Corrected | Accuracy |
+|---|---|---|---|
+| Out of corpus | 6 | 0 | 6/6 |
+| Near miss | 6 | 0 | 6/6 |
+| False premise | 4 | 2 | 6/6 |
+
+The 16 refusals were 2 exact "I don't know" messages and 14 answers in the model's own words ("could not find ... in the provided documents"). A refusal only counts if it is the fixed message or a sentence of that form. A correction counts if the answer says the opposite of the false premise and cites the page that contradicts it.
+
+Things to know before you trust these numbers:
+
+- **The CI gate checks a saved file, not a live run.** CI compares the committed latest run against the committed baseline (no network, no API key). It catches a broken question file, a broken scorer, or a committed run that got worse. It cannot see a code change that nobody has re-measured, so after changing retrieval or prompts I run the evaluation and commit the new run.
+- **1.00 refusal accuracy shows consistency, not an independent test.** I widened the refusal rule and added a contradiction proof to question 50 after reading the first run's answers. With the first, stricter rule the same answers score 0.28 (2 refused + 3 corrected); `python eval/rescore.py eval/runs/<run file> --rule strict` (or `widened`) reproduces both numbers offline from the saved answers. This run is a repeat on the final rules, so it agrees with my hand check, and that is all it shows. A fresh set of unanswerable questions would be the real test.
+- **Corrected false premises count as correct.** Refusal accuracy is 16 refused + 2 corrected = 18 of 18. Counting refusals only, it is 16/18 (0.89).
+- **The app still shows refusals in the model's own words as normal answers.** The "I don't know" card appears only when no chunk scores above the threshold. When the model refuses in its own words, the answer shows like any other, with sources under it. That applies to the 14 phrase refusals above. I'm fixing it in a separate change.
+- One judge call timed out in this run (question 19). I asked the judge again about the stored answer and sources, without touching anything else, and the saved file records which question was re-judged and when.
+- The judge is the same model that wrote the answers, so it may favour them. One pass, 54 questions, two documents.
+
+To run it yourself (it uses your Gemini quota; `--plan` shows what it would call and exits): `backend/.venv/bin/python eval/run_eval.py --chunk-size 800 --plan`.
 
 ## Run it locally
 
@@ -116,7 +148,7 @@ The backend tests need the database from `docker compose` running. CI runs the b
 
 - `backend/`: the FastAPI app (`app/`), SQL migrations (`migrations/`) and tests (`tests/`)
 - `frontend/`: the React + Vite + TypeScript app
-- `eval/`: the 20-question golden set, the evaluation script and the saved runs
+- `eval/`: the 54-question golden set, the evaluation script, the CI gate and the saved runs
 - `assets/readme/`: the screenshots and GIF above
 
 ## Hosting and free-tier limits

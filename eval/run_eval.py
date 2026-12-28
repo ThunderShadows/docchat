@@ -25,22 +25,35 @@ import sys
 import time
 from collections.abc import Callable, Iterator, Sequence
 from contextlib import contextmanager
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any, Protocol
 
 import _backend_path  # noqa: F401  (side effect: backend/ on sys.path)
+import httpx
+import httpx2
+from audit import export_audit, format_audit_score, score_audit
 from google import genai
 from google.genai import errors as genai_errors
 from google.genai import types as genai_types
 from pgvector.psycopg import register_vector
+from rejudge import (
+    RejudgeError,
+    build_rejudged_run,
+    check_rejudgeable,
+    format_rejudge_plan,
+    judge_step,
+    other_errors,
+)
 from safety import (
     CHAT_GAP_SECONDS,
     DEFAULT_MAX_CALLS,
     EMBED_BATCH_TEXTS,
     EMBED_PAUSE_SECONDS,
     INGEST_TIMEOUT_SECONDS,
+    JUDGE_HTTP_TIMEOUT_SECONDS,
+    JUDGE_NETWORK_TRIES,
     QUESTION_TIMEOUT_SECONDS,
     RETRY_EXTRA_ATTEMPTS,
     RETRY_WAIT_SECONDS,
@@ -57,7 +70,16 @@ from safety import (
     load_documents,
     plan_run,
 )
-from scoring import QuestionResult, is_no_answer, score_question, summarize
+from scoring import (
+    REFUSAL_KINDS,
+    REFUSAL_PHRASE,
+    UNANSWERABLE_TYPES,
+    QuestionResult,
+    refusal_kind,
+    score_question,
+    stability,
+    summarize,
+)
 
 from app.ask import start_ask
 from app.config import Settings
@@ -78,6 +100,7 @@ MIGRATION = EVAL_DIR.parent / "backend" / "migrations" / "001_init.sql"
 GOLDEN_PATH = EVAL_DIR / "golden.jsonl"
 RUNS_DIR = EVAL_DIR / "runs"
 LAST_RUN_PATH = EVAL_DIR / "last_run.json"
+AUDITS_DIR = EVAL_DIR / "audits"
 
 SNIPPET_CHARS = 200
 SCORE_DECIMALS = 6
@@ -121,26 +144,48 @@ def build_judge_prompt(question: str, context: str, answer: str) -> tuple[str, s
 
 
 class GeminiJudge:
-    """One non-streaming Gemini call at temperature 0, with the same key as the app."""
+    """One non-streaming Gemini call at temperature 0, with the same key as the app.
 
-    def __init__(self, api_key: str, model: str, client: Any = None) -> None:
+    Like the app's answer call (ADR 0030) it has its own network timeout, and a timed-out
+    or otherwise failed connection is tried once more. Both tries fit inside the step limit
+    (2 x 30 s against 120 s). The prompt, the model and the temperature are unchanged.
+    """
+
+    def __init__(
+        self,
+        api_key: str,
+        model: str,
+        client: Any = None,
+        timeout_seconds: float = JUDGE_HTTP_TIMEOUT_SECONDS,
+    ) -> None:
         self.model = model
-        self._client = client or genai.Client(api_key=api_key)
+        self._client = client or genai.Client(
+            api_key=api_key,
+            http_options=genai_types.HttpOptions(timeout=int(timeout_seconds * 1000)),
+        )
 
     def verdict(self, system: str, user: str) -> str:
-        try:
-            response = self._client.models.generate_content(
-                model=self.model,
-                contents=user,
-                config=genai_types.GenerateContentConfig(
-                    system_instruction=system, temperature=JUDGE_TEMPERATURE
-                ),
-            )
-        except genai_errors.APIError as exc:
-            if exc.code == 429:
-                raise JudgeRateLimitError("judge: HTTP 429") from exc
-            raise JudgeError(f"judge: HTTP {exc.code}", status=exc.code) from exc
-        return response.text or ""
+        for attempt in range(1, JUDGE_NETWORK_TRIES + 1):
+            try:
+                response = self._client.models.generate_content(
+                    model=self.model,
+                    contents=user,
+                    config=genai_types.GenerateContentConfig(
+                        system_instruction=system, temperature=JUDGE_TEMPERATURE
+                    ),
+                )
+            except genai_errors.APIError as exc:
+                if exc.code == 429:
+                    raise JudgeRateLimitError("judge: HTTP 429") from exc
+                raise JudgeError(f"judge: HTTP {exc.code}", status=exc.code) from exc
+            except (httpx.TransportError, httpx2.TransportError) as exc:
+                if attempt == JUDGE_NETWORK_TRIES:
+                    raise JudgeError(
+                        f"judge: {type(exc).__name__} on all {JUDGE_NETWORK_TRIES} tries"
+                    ) from exc
+                continue
+            return response.text or ""
+        raise AssertionError("unreachable")
 
 
 def is_rate_limit(error: BaseException) -> bool:
@@ -380,23 +425,39 @@ class Golden:
 
 
 def load_golden(path: Path = GOLDEN_PATH, document_names: Sequence[str] = ()) -> Golden:
-    """Read golden.jsonl and check each line has what scoring needs."""
+    """Read golden.jsonl and check each line has what scoring needs.
+
+    `answerable` defaults to true. An answerable question needs a document, page, evidence
+    phrase and must-include list; an unanswerable one needs only an `unanswerable_type`.
+    """
     data = path.read_bytes()
     questions = [
         json.loads(line) for line in data.decode("utf-8").splitlines() if line.strip()
     ]
     if not questions:
         raise SafetyError(f"{path.name} has no questions")
-    needed = {"id", "q", "expected_doc", "expected_page", "evidence", "must_include"}
+    answerable_keys = {"expected_doc", "expected_page", "evidence", "must_include"}
     seen: set[int] = set()
     for number, question in enumerate(questions, start=1):
-        missing = needed - question.keys()
+        missing = {"id", "q"} - question.keys()
+        flag = question.get("answerable", True)
+        if not isinstance(flag, bool):
+            raise SafetyError(
+                f"{path.name} line {number}: answerable must be true or false"
+            )
+        if flag:
+            missing |= answerable_keys - question.keys()
+        elif question.get("unanswerable_type") not in UNANSWERABLE_TYPES:
+            raise SafetyError(
+                f"{path.name} line {number}: unanswerable_type must be one of "
+                f"{', '.join(UNANSWERABLE_TYPES)}"
+            )
         if missing:
             raise SafetyError(f"{path.name} line {number} is missing {sorted(missing)}")
         if question["id"] in seen:
             raise SafetyError(f"{path.name} repeats id {question['id']}")
         seen.add(question["id"])
-        if document_names and question["expected_doc"] not in document_names:
+        if flag and document_names and question["expected_doc"] not in document_names:
             raise SafetyError(
                 f"question {question['id']}: unknown document {question['expected_doc']!r}"
             )
@@ -471,13 +532,91 @@ def _retrieved_entry(hit: Any, min_score: float) -> dict[str, Any]:
     }
 
 
+@dataclass
+class _Pass:
+    """One pass over the questions: what it scored, what it recorded, what it called."""
+
+    results: list[QuestionResult] = field(default_factory=list)
+    records: list[dict[str, Any]] = field(default_factory=list)
+    counts: dict[str, int] = field(default_factory=lambda: {"answers": 0, "judge": 0})
+
+
+def relevant_chunk_count(conn: Any, question: dict[str, Any]) -> int:
+    """How many chunks in the index are relevant to an answerable question (the nDCG ideal).
+
+    The same rule as scoring.is_relevant: the expected document, and the expected page for a
+    PDF question or the evidence phrase for a text question.
+    """
+    if question["expected_page"] is None:
+        row = conn.execute(
+            "SELECT count(*) FROM chunks c JOIN documents d ON d.id = c.document_id "
+            "WHERE d.filename = %s AND position(%s in c.content) > 0",
+            (question["expected_doc"], question["evidence"]),
+        ).fetchone()
+    else:
+        row = conn.execute(
+            "SELECT count(*) FROM chunks c JOIN documents d ON d.id = c.document_id "
+            "WHERE d.filename = %s AND c.page = %s",
+            (question["expected_doc"], question["expected_page"]),
+        ).fetchone()
+    return int(row[0])
+
+
+def _question_record(
+    question: dict[str, Any],
+    result: QuestionResult,
+    answer: str | None,
+    judge_raw: str | None,
+    error: str | None,
+    attempts: dict[str, int],
+    latency_ms: int | None,
+    relevant_total: int | None,
+    record: dict[str, Any],
+) -> dict[str, Any]:
+    record.update(
+        {
+            "answerable": result.answerable,
+            "answer": answer,
+            "judge_raw": judge_raw,
+            "idk": result.idk,
+            "refusal": result.refusal,
+            "faithful": result.faithful,
+            "error": error,
+            "attempts": dict(attempts),
+            "latency_ms": latency_ms,
+        }
+    )
+    if result.answerable:
+        record.update(
+            {
+                "expected_doc": question["expected_doc"],
+                "expected_page": question["expected_page"],
+                "hit": result.hit,
+                "evidence_found": result.evidence_found,
+                "must_include_ok": result.must_include_ok,
+                "reciprocal_rank": result.reciprocal_rank,
+                "ndcg": result.ndcg,
+                "relevant_chunks": relevant_total,
+            }
+        )
+    else:
+        record.update(
+            {
+                "unanswerable_type": result.unanswerable_type,
+                "corrected": result.corrected,
+                "correction_uncited": result.correction_uncited,
+            }
+        )
+    return record
+
+
 def run_evaluation(
     *,
     conn: Any,
     settings: Settings,
     embedder: Embedder,
-    llm: Llm,
-    judge: Judge,
+    llm: Llm | None,
+    judge: Judge | None,
     documents: Sequence[DocInfo],
     golden: Golden,
     plan: Plan,
@@ -494,29 +633,34 @@ def run_evaluation(
 ) -> RunOutcome:
     """Do the whole run and save it. The caller has already confirmed the plan.
 
-    The run file is rewritten after every question (`complete: false` until the end), so a
-    hang, a kill or Ctrl-C keeps what was done. A step that exceeds its time limit is
-    recorded as an error for that question (an ingest timeout stops the run). An answer or
-    judge call that fails with a server error is tried again (see `attempt_with_retries`);
-    only a 429 stops the run early. A run is copied to `last_run.json` only when it is
-    complete and no question had an error.
+    The documents are ingested once, then the questions are asked `plan.runs` times (a
+    retrieval-only plan makes one pass with no answers and no judge). The run file is
+    rewritten after every question (`complete: false` until the end), so a hang, a kill or
+    Ctrl-C keeps what was done. A step that exceeds its time limit is recorded as an error
+    for that question (an ingest timeout stops the run). An answer or judge call that fails
+    with a server error is tried again (see `attempt_with_retries`); only a 429 stops the
+    run early. The top-level `metrics`, `calls` and `questions` are those of pass 1; later
+    passes are under `extra_runs`, with `stability` over all finished passes. A run is
+    copied to `last_run.json` only when it is complete and no question had an error.
     """
+    retrieval_only = plan.retrieval_only
+    if not retrieval_only and (llm is None or judge is None):
+        raise SafetyError("a full run needs the answering model and the judge")
     started = now()
     run_id = f"{started:%Y%m%dT%H%M%SZ}-{plan.label}"
     k, min_score = settings.retrieval_k, settings.retrieval_min_score
     cached = CountingEmbedder(embedder)
-    counts = {"answers": 0, "judge": 0}
     stopped: dict[str, Any] | None = None
     ingested: list[dict[str, Any]] = []
-    records: list[dict[str, Any]] = []
-    results: list[QuestionResult] = []
+    passes: list[_Pass] = [_Pass()]
     where: dict[str, Any] = {"stage": "ingest", "question_id": None}
     total = len(golden.questions)
 
     def snapshot(
         complete: bool, why: dict[str, Any] | None, finished: bool
     ) -> dict[str, Any]:
-        return {
+        first = passes[0]
+        run: dict[str, Any] = {
             "run_id": run_id,
             "label": plan.label,
             "started_at": iso(started),
@@ -533,12 +677,29 @@ def run_evaluation(
             },
             "calls": {
                 "query_embeddings": cached.query_calls,
-                "answers": counts["answers"],
-                "judge": counts["judge"],
+                "answers": first.counts["answers"],
+                "judge": first.counts["judge"],
             },
-            "metrics": summarize(results),
-            "questions": records,
+            "metrics": summarize(first.results),
+            "questions": first.records,
         }
+        if plan.runs > 1:
+            run["extra_runs"] = [
+                {
+                    "run": number,
+                    "calls": dict(later.counts),
+                    "metrics": summarize(later.results),
+                    "questions": later.records,
+                }
+                for number, later in enumerate(passes[1:], start=2)
+            ]
+            finished_passes = [p for p in passes if len(p.results) == total]
+            run["runs_planned"] = plan.runs
+            run["runs_finished"] = len(finished_passes)
+            run["stability"] = stability(
+                [summarize(p.results) for p in finished_passes]
+            )
+        return run
 
     try:
         document_name = "setup"
@@ -574,120 +735,132 @@ def run_evaluation(
         if stopped is None:
             write_run(snapshot(False, None, finished=False), runs_dir, None)
 
-        for position, question in enumerate(golden.questions, start=1):
+        for pass_index in range(plan.runs):
             if stopped:
                 break
-            where["stage"], where["question_id"] = "retrieval", question["id"]
-            began = timer()
-            record: dict[str, Any] = {"id": question["id"], "q": question["q"]}
-            answer_text, judge_raw, error_message, latency_ms = "", None, None, None
-            kept: list[Any] = []
-            tries = {"answer": 0, "judge": 0}
-            retry = {
-                "tries": tries,
-                "limit": question_timeout,
-                "extra_attempts": retry_extra_attempts,
-                "wait": retry_wait,
-                "sleep": sleep,
-                "log": log,
-            }
-            try:
-                with time_limit(question_timeout):
-                    everything = retrieve(
-                        conn, cached, question["q"], k=k, min_score=None
-                    )
-                    kept = [hit for hit in everything if hit.score >= min_score]
-                    record["retrieved"] = [
-                        _retrieved_entry(hit, min_score) for hit in everything
-                    ]
-                    record["context"] = format_sources(kept) if kept else None
-
-                where["stage"] = "answer"
-                answered = attempt_with_retries(
-                    _counted(
-                        functools.partial(
-                            ask_through_app,
-                            conn,
-                            cached,
-                            llm,
-                            question["q"],
-                            k,
-                            min_score,
-                        ),
-                        counts,
-                        "answers",
-                        bool(kept),
-                    ),
-                    key="answer",
-                    label=f"question {question['id']} answer",
-                    **retry,
-                )
-                answer_text = answered.text
-                latency_ms = answered.latency_ms
-                error_message = answered.error
-
-                if (
-                    error_message is None
-                    and kept
-                    and answer_text
-                    and not is_no_answer(answer_text)
-                ):
-                    where["stage"] = "judge"
-                    system, user = build_judge_prompt(
-                        question["q"], record["context"], answer_text
-                    )
-                    judge_raw = attempt_with_retries(
-                        _counted(
-                            functools.partial(judge.verdict, system, user),
-                            counts,
-                            "judge",
-                            True,
-                        ),
-                        key="judge",
-                        label=f"question {question['id']} judge",
-                        **retry,
-                    )
-            except Exception as exc:  # noqa: BLE001 - any failure is recorded; only a 429 stops
-                if is_rate_limit(exc):
-                    stopped = {
-                        "stage": where["stage"],
-                        "question_id": question["id"],
-                        "message": str(exc),
-                    }
+            if pass_index:
+                passes.append(_Pass())
+                log(f"Pass {pass_index + 1} of {plan.runs} ...")
+            current = passes[-1]
+            for position, question in enumerate(golden.questions, start=1):
+                if stopped:
                     break
-                error_message = (
-                    f"{where['stage']}: {type(exc).__name__}: {str(exc)[:200]}"
-                )
-
-            if latency_ms is None:
-                latency_ms = round((timer() - began) * 1000)
-            result = score_question(
-                question,
-                kept,
-                answer_text,
-                judge_reply=judge_raw,
-                error=error_message is not None,
-            )
-            results.append(result)
-            record.update(
-                {
-                    "expected_doc": question["expected_doc"],
-                    "expected_page": question["expected_page"],
-                    "answer": answer_text,
-                    "judge_raw": judge_raw,
-                    "hit": result.hit,
-                    "evidence_found": result.evidence_found,
-                    "must_include_ok": result.must_include_ok,
-                    "idk": result.idk,
-                    "faithful": result.faithful,
-                    "error": error_message,
-                    "attempts": dict(tries),
-                    "latency_ms": latency_ms,
+                answerable = question.get("answerable", True)
+                where["stage"], where["question_id"] = "retrieval", question["id"]
+                began = timer()
+                record: dict[str, Any] = {"id": question["id"], "q": question["q"]}
+                answer_text, judge_raw, error_message, latency_ms = "", None, None, None
+                relevant_total: int | None = None
+                kept: list[Any] = []
+                tries = {"answer": 0, "judge": 0}
+                retry = {
+                    "tries": tries,
+                    "limit": question_timeout,
+                    "extra_attempts": retry_extra_attempts,
+                    "wait": retry_wait,
+                    "sleep": sleep,
+                    "log": log,
                 }
-            )
-            records.append(record)
-            write_run(snapshot(False, None, finished=False), runs_dir, None)
-            log(_progress_line(position, total, result))
+                try:
+                    with time_limit(question_timeout):
+                        everything = retrieve(
+                            conn, cached, question["q"], k=k, min_score=None
+                        )
+                        kept = [hit for hit in everything if hit.score >= min_score]
+                        record["retrieved"] = [
+                            _retrieved_entry(hit, min_score) for hit in everything
+                        ]
+                        record["context"] = format_sources(kept) if kept else None
+                        if answerable:
+                            relevant_total = relevant_chunk_count(conn, question)
+
+                    if not retrieval_only:
+                        assert llm is not None and judge is not None
+                        where["stage"] = "answer"
+                        answered = attempt_with_retries(
+                            _counted(
+                                functools.partial(
+                                    ask_through_app,
+                                    conn,
+                                    cached,
+                                    llm,
+                                    question["q"],
+                                    k,
+                                    min_score,
+                                ),
+                                current.counts,
+                                "answers",
+                                bool(kept),
+                            ),
+                            key="answer",
+                            label=f"question {question['id']} answer",
+                            **retry,
+                        )
+                        answer_text = answered.text
+                        latency_ms = answered.latency_ms
+                        error_message = answered.error
+
+                        if (
+                            answerable
+                            and error_message is None
+                            and kept
+                            and answer_text
+                            and refusal_kind(answer_text) is None
+                        ):
+                            where["stage"] = "judge"
+                            system, user = build_judge_prompt(
+                                question["q"], record["context"], answer_text
+                            )
+                            judge_raw = attempt_with_retries(
+                                _counted(
+                                    functools.partial(judge.verdict, system, user),
+                                    current.counts,
+                                    "judge",
+                                    True,
+                                ),
+                                key="judge",
+                                label=f"question {question['id']} judge",
+                                **retry,
+                            )
+                except Exception as exc:  # noqa: BLE001 - any failure is recorded; only a 429 stops
+                    if is_rate_limit(exc):
+                        stopped = {
+                            "stage": where["stage"],
+                            "question_id": question["id"],
+                            "message": str(exc),
+                        }
+                        break
+                    error_message = (
+                        f"{where['stage']}: {type(exc).__name__}: {str(exc)[:200]}"
+                    )
+
+                if latency_ms is None:
+                    latency_ms = round((timer() - began) * 1000)
+                result = score_question(
+                    question,
+                    kept,
+                    None if retrieval_only else answer_text,
+                    judge_reply=judge_raw,
+                    error=error_message is not None,
+                    relevant_total=relevant_total,
+                    latency_ms=latency_ms,
+                )
+                current.results.append(result)
+                current.records.append(
+                    _question_record(
+                        question,
+                        result,
+                        None if retrieval_only else answer_text,
+                        judge_raw,
+                        error_message,
+                        tries,
+                        latency_ms,
+                        relevant_total,
+                        record,
+                    )
+                )
+                write_run(snapshot(False, None, finished=False), runs_dir, None)
+                log(_progress_line(position, total, result))
     except KeyboardInterrupt:
         interrupted = {
             "stage": where["stage"],
@@ -699,23 +872,32 @@ def run_evaluation(
 
     complete = stopped is None
     run = snapshot(complete, stopped, finished=True)
-    clean = complete and run["metrics"]["errors"] == 0
+    errors = sum(r.error for p in passes for r in p.results)
+    clean = complete and errors == 0 and not retrieval_only
     path = write_run(run, runs_dir, last_run_path if clean else None)
     return RunOutcome(run, path, complete, clean)
 
 
-def _settings_block(plan: Plan, settings: Settings, judge: Judge) -> dict[str, Any]:
+def _settings_block(
+    plan: Plan, settings: Settings, judge: Judge | None
+) -> dict[str, Any]:
     return {
+        "mode": "retrieval_only" if plan.retrieval_only else "full",
+        "runs": plan.runs,
         "chunk_size": settings.chunk_size,
         "chunk_overlap": settings.chunk_overlap,
         "retrieval_k": settings.retrieval_k,
         "retrieval_min_score": settings.retrieval_min_score,
         "embedding_model": settings.embedding_model,
         "embedding_dim": settings.embedding_dim,
-        "answer_model": settings.gemini_chat_model,
+        "answer_model": None if plan.retrieval_only else settings.gemini_chat_model,
         "answer_temperature": ANSWER_TEMPERATURE,
-        "judge_model": judge.model,
+        "judge_model": judge.model if judge else None,
         "judge_temperature": JUDGE_TEMPERATURE,
+        "refusal_rule": (
+            f'the fixed message, or a sentence matching "{REFUSAL_PHRASE}"; '
+            "retrieval-only: nothing at or above the minimum score"
+        ),
         "database": f"{plan.db_name} on {plan.db_host}",
         "question_timeout_seconds": plan.question_timeout,
         "ingest_timeout_seconds": plan.ingest_timeout,
@@ -726,9 +908,19 @@ def _settings_block(plan: Plan, settings: Settings, judge: Judge) -> dict[str, A
 
 
 def _progress_line(position: int, total: int, result: QuestionResult) -> str:
-    verdict = result.faithful or ("idk" if result.idk else "-")
-    flags = f"hit={'Y' if result.hit else 'N'} must={'Y' if result.must_include_ok else 'N'}"
     note = "  ERROR" if result.error else ""
+    if not result.answerable:
+        if result.refusal:
+            outcome = f"refused ({result.refusal})"
+        elif result.corrected:
+            outcome = "corrected"
+        else:
+            outcome = "ANSWERED"
+        kind = result.unanswerable_type
+        return f"[{position:>2}/{total}] question {result.id}: {kind} {outcome}{note}"
+    verdict = result.faithful or (result.refusal or ("idk" if result.idk else "-"))
+    must = "-" if not result.generated else "Y" if result.must_include_ok else "N"
+    flags = f"hit={'Y' if result.hit else 'N'} must={must}"
     return f"[{position:>2}/{total}] question {result.id}: {flags} faithful={verdict}{note}"
 
 
@@ -757,13 +949,16 @@ def format_summary(run: dict[str, Any]) -> str:
         return "n/a" if value is None else f"{value:.2f}"
 
     total = metrics["questions"]
+    answerable = metrics.get("answerable_questions", total)
     lines = [
         "",
         f"Run {run['run_id']}" + ("" if run["complete"] else "  (INCOMPLETE)"),
-        f"  hit rate @5        {rate(metrics['hit_rate_at_5'])}  ({metrics['hits']}/{total})",
+        f"  hit rate @5        {rate(metrics['hit_rate_at_5'])}  ({metrics['hits']}/{answerable})",
+        f"  MRR@5              {rate(metrics.get('mrr_at_5'))}",
+        f"  nDCG@5             {rate(metrics.get('ndcg_at_5'))}",
         (
             f"  must-include rate  {rate(metrics['must_include_rate'])}  "
-            f"({metrics['must_include_ok']}/{total})"
+            f"({metrics['must_include_ok']}/{answerable})"
         ),
         (
             f"  faithfulness       {rate(metrics['faithfulness'])}  "
@@ -771,6 +966,46 @@ def format_summary(run: dict[str, Any]) -> str:
             f"unparsed {metrics['unparsed']}, idk {metrics['idk']}, errors {metrics['errors']})"
         ),
     ]
+    if metrics.get("unanswerable_questions"):
+        lines += [
+            (
+                f"  refusal accuracy   {rate(metrics['refusal_accuracy'])}  "
+                f"(refused {metrics['refused']}, corrected {metrics['corrected']} "
+                f"of {metrics['unanswerable_questions'] - metrics['unanswerable_errors']} scored)"
+            ),
+            f"  fabrication rate   {rate(metrics['fabrication_rate'])}",
+            (
+                f"  false refusals     {rate(metrics['false_refusal_rate'])}  "
+                f"({metrics['false_refusals']} of {answerable} answerable)"
+            ),
+        ]
+        for kind in UNANSWERABLE_TYPES:
+            part = metrics["refusal_by_type"][kind]
+            lines.append(
+                f"    {kind:<14} {rate(part['refusal_accuracy'])}  "
+                f"(refused {part['refused']}, corrected {part['corrected']} of {part['scored']})"
+            )
+        matches = metrics["refusal_matches"]
+        lines.append(
+            f"  refusals matched by message/phrase/threshold: "
+            f"answerable {'/'.join(str(matches['answerable'][k]) for k in REFUSAL_KINDS)}, "
+            f"unanswerable {'/'.join(str(matches['unanswerable'][k]) for k in REFUSAL_KINDS)}"
+        )
+    if metrics.get("p50_latency_ms") is not None:
+        lines.append(
+            f"  latency            p50 {metrics['p50_latency_ms']} ms, "
+            f"p95 {metrics['p95_latency_ms']} ms"
+        )
+    if "stability" in run:
+        lines.append(
+            f"  stability over {run['runs_finished']} of {run['runs_planned']} runs "
+            "(mean, min, max):"
+        )
+        for key, value in run["stability"].items():
+            if value:
+                lines.append(
+                    f"    {key:<20} {value['mean']:.3f}  {value['min']:.3f}  {value['max']:.3f}"
+                )
     if not run["complete"]:
         stop = run["stopped"]
         lines.append(
@@ -784,7 +1019,7 @@ def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(
         description="Run the DocChat evaluation once (ADR 0024)."
     )
-    parser.add_argument("--chunk-size", type=int, required=True, help="500 or 800")
+    parser.add_argument("--chunk-size", type=int, help="500 or 800 (needed for a run)")
     parser.add_argument(
         "--min-score", type=float, default=None, help="retrieval minimum score"
     )
@@ -793,7 +1028,190 @@ def build_parser() -> argparse.ArgumentParser:
     )
     parser.add_argument("--yes", action="store_true", help="start without asking")
     parser.add_argument("--max-calls", type=int, default=DEFAULT_MAX_CALLS)
+    parser.add_argument(
+        "--retrieval-only",
+        action="store_true",
+        help="embed and retrieve only: no chat or judge calls",
+    )
+    parser.add_argument(
+        "--runs", type=int, default=1, help="ask the questions this many times"
+    )
+    parser.add_argument(
+        "--label",
+        default=None,
+        help="name for the run file (lowercase, digits, hyphens)",
+    )
+    parser.add_argument(
+        "--export-audit",
+        type=int,
+        metavar="N",
+        help="write N judged answers from a saved run to a checklist for hand labelling",
+    )
+    parser.add_argument(
+        "--run-file",
+        type=Path,
+        default=None,
+        help="the saved run for --export-audit (default: last_run.json)",
+    )
+    parser.add_argument("--audit-seed", type=int, default=1)
+    parser.add_argument(
+        "--score-audit",
+        type=Path,
+        metavar="AUDIT_JSON",
+        help="compare the judge with your labels in an exported audit file",
+    )
+    parser.add_argument(
+        "--rejudge",
+        type=Path,
+        metavar="RUN_FILE",
+        help="judge again only the questions whose judge step errored, from a saved run",
+    )
     return parser
+
+
+def _audit_command(
+    args: argparse.Namespace,
+    last_run_path: Path,
+    audits_dir: Path,
+    out: Callable[[str], None],
+) -> int:
+    """--export-audit and --score-audit: files only, no database and no API calls."""
+    try:
+        if args.score_audit:
+            audit = json.loads(args.score_audit.read_text(encoding="utf-8"))
+            out(format_audit_score(score_audit(audit)))
+            return 0
+        run_path = args.run_file or last_run_path
+        run = json.loads(run_path.read_text(encoding="utf-8"))
+        audit, checklist = export_audit(run, args.export_audit, args.audit_seed)
+    except (OSError, ValueError, KeyError) as error:
+        print(f"Refused: {error}", file=sys.stderr)
+        return 1
+    audits_dir.mkdir(parents=True, exist_ok=True)
+    stem = audits_dir / f"{audit['run_id']}-audit"
+    stem.with_suffix(".json").write_text(
+        json.dumps(audit, indent=2, ensure_ascii=False) + "\n", encoding="utf-8"
+    )
+    stem.with_suffix(".md").write_text(checklist, encoding="utf-8")
+    out(
+        f"Wrote {len(audit['items'])} items to {stem.with_suffix('.json')} and "
+        f"{stem.with_suffix('.md')}. Label them in the JSON, then run --score-audit."
+    )
+    return 0
+
+
+def _rejudge_command(
+    args: argparse.Namespace,
+    *,
+    runs_dir: Path,
+    last_run_path: Path,
+    base_settings: Settings | None,
+    make_judge: Callable[[Settings], Judge],
+    ask: Callable[[str], str],
+    interactive: bool | None,
+    out: Callable[[str], None],
+    sleep: Callable[[float], None],
+    clock: Callable[[], float],
+    now: Callable[[], datetime],
+) -> int:
+    """--rejudge: judge again only the questions whose judge step errored.
+
+    Reuses the stored answer and sources, calls only the judge, and writes a new run file
+    (the original is never edited). Exit codes: 0 written, 1 refused, 2 not confirmed,
+    3 stopped by a 429 (nothing written).
+    """
+    try:
+        run = json.loads(args.rejudge.read_text(encoding="utf-8"))
+        ids = check_rejudgeable(run)
+        base = base_settings or Settings()
+        settings = build_eval_settings(base, run["settings"]["chunk_size"])
+        if not settings.gemini_api_key:
+            raise SafetyError("GEMINI_API_KEY is not set")
+        if settings.gemini_chat_model != run["settings"]["judge_model"]:
+            raise SafetyError(
+                f"the judge model changed (the run used {run['settings']['judge_model']}, "
+                f"the settings say {settings.gemini_chat_model}): re-judging would mix models"
+            )
+        if len(ids) > args.max_calls:
+            raise SafetyError(
+                f"the plan needs up to {len(ids)} API calls, above the cap of "
+                f"{args.max_calls} (--max-calls)"
+            )
+        run_label = run["label"]
+    except (OSError, ValueError, KeyError, RejudgeError, SafetyError) as error:
+        print(f"Refused: {error}", file=sys.stderr)
+        return 1
+
+    out(
+        format_rejudge_plan(
+            run,
+            ids,
+            judge_model=settings.gemini_chat_model,
+            network_timeout=JUDGE_HTTP_TIMEOUT_SECONDS,
+            tries=JUDGE_NETWORK_TRIES,
+            step_limit=QUESTION_TIMEOUT_SECONDS,
+            others=other_errors(run, ids),
+            source_name=args.rejudge.name,
+            calls_cap=args.max_calls,
+        )
+    )
+    if args.plan:
+        return 0
+    if not confirm_start(args.yes, ask=ask, interactive=interactive):
+        out("Not started.")
+        return 2
+
+    judge = PacedJudge(make_judge(settings), ChatPacer(sleep=sleep, clock=clock))
+    records = {q["id"]: q for q in run["questions"]}
+    replies: dict[int, tuple[str | None, str | None, int]] = {}
+    for question_id in ids:
+        tries = {"judge": 0}
+        try:
+            raw = attempt_with_retries(
+                functools.partial(
+                    judge_step, records[question_id], judge.verdict, build_judge_prompt
+                ),
+                key="judge",
+                tries=tries,
+                limit=QUESTION_TIMEOUT_SECONDS,
+                extra_attempts=RETRY_EXTRA_ATTEMPTS,
+                wait=RETRY_WAIT_SECONDS,
+                sleep=sleep,
+                log=out,
+                label=f"question {question_id} judge",
+            )
+        except Exception as exc:  # noqa: BLE001 - recorded; only a 429 stops
+            if is_rate_limit(exc):
+                out(
+                    f"Stopped by a rate limit at question {question_id}: {exc}. "
+                    "Nothing was written; try again on a later day."
+                )
+                return 3
+            message = f"judge: {type(exc).__name__}: {str(exc)[:200]}"
+            replies[question_id] = (None, message, tries["judge"])
+            out(f"question {question_id} judge: still an error ({message})")
+        else:
+            replies[question_id] = (raw, None, tries["judge"])
+            out(f"question {question_id} judge: reply {raw.strip()[:20]!r}")
+
+    moment = now()
+    new = build_rejudged_run(
+        run,
+        replies,
+        run_id=f"{moment:%Y%m%dT%H%M%SZ}-{run_label}",
+        rejudged_at=iso(moment),
+    )
+    errors = new["metrics"]["total_errors"]
+    clean = new["complete"] is True and errors == 0
+    path = write_run(new, runs_dir, last_run_path if clean else None)
+    out(format_summary(new))
+    saved = (
+        "and last_run.json"
+        if clean
+        else f"(last_run.json not changed: {errors} question(s) had errors)"
+    )
+    out(f"Saved {path} {saved}. The original run file was not edited.")
+    return 0
 
 
 def _default_judge(settings: Settings) -> Judge:
@@ -808,6 +1226,7 @@ def main(
     golden_path: Path = GOLDEN_PATH,
     runs_dir: Path = RUNS_DIR,
     last_run_path: Path = LAST_RUN_PATH,
+    audits_dir: Path = AUDITS_DIR,
     make_embedder: Callable[[Settings], Embedder] = get_embedder,
     make_llm: Callable[[Settings], Llm] = get_llm,
     make_judge: Callable[[Settings], Judge] = _default_judge,
@@ -817,20 +1236,47 @@ def main(
     out: Callable[[str], None] = _say,
     sleep: Callable[[float], None] = time.sleep,
     clock: Callable[[], float] = time.monotonic,
+    now: Callable[[], datetime] = utc_now,
 ) -> int:
     """Exit codes: 0 finished, 1 refused by a guard, 2 not confirmed, 3 stopped by a 429."""
     args = build_parser().parse_args(argv)
+    if args.rejudge is not None:
+        return _rejudge_command(
+            args,
+            runs_dir=runs_dir,
+            last_run_path=last_run_path,
+            base_settings=base_settings,
+            make_judge=make_judge,
+            ask=ask,
+            interactive=interactive,
+            out=out,
+            sleep=sleep,
+            clock=clock,
+            now=now,
+        )
+    if args.export_audit is not None or args.score_audit is not None:
+        return _audit_command(args, last_run_path, audits_dir, out)
+    if args.chunk_size is None:
+        print("Refused: --chunk-size is required for a run", file=sys.stderr)
+        return 1
     try:
         base = base_settings or Settings()
         settings = build_eval_settings(base, args.chunk_size, args.min_score)
         documents = documents_loader()
         golden = load_golden(golden_path, [d.name for d in documents])
+        label = args.label
+        if label is None and args.retrieval_only:
+            label = f"chunk{args.chunk_size}-retrieval"
         plan = plan_run(
             settings,
             documents,
             len(golden.questions),
             judge_model=settings.gemini_chat_model,
             grok_key_ignored=bool(base.grok_api_key),
+            answerable=sum(q.get("answerable", True) for q in golden.questions),
+            runs=args.runs,
+            retrieval_only=args.retrieval_only,
+            label=label,
         )
         enforce_cap(plan, args.max_calls)
     except SafetyError as error:
@@ -845,12 +1291,17 @@ def main(
         return 2
 
     try:
-        llm = make_llm(settings)
-        assert_gemini_only(llm)
+        llm: Llm | None = None
+        judge: Judge | None = None
+        built: Llm | None = None
+        if not plan.retrieval_only:
+            built = make_llm(settings)
+            assert_gemini_only(built)
         embedder = PacedEmbedder(make_embedder(settings), sleep=sleep, log=out)
-        pacer = ChatPacer(sleep=sleep, clock=clock)
-        llm = PacedLlm(llm, pacer)
-        judge = PacedJudge(make_judge(settings), pacer)
+        if built is not None:
+            pacer = ChatPacer(sleep=sleep, clock=clock)
+            llm = PacedLlm(built, pacer)
+            judge = PacedJudge(make_judge(settings), pacer)
         conn = connect(settings.database_url)
     except SafetyError as error:
         print(f"Refused: {error}", file=sys.stderr)
@@ -880,6 +1331,8 @@ def main(
     out(format_summary(outcome.run))
     if outcome.clean:
         saved = "and last_run.json"
+    elif outcome.complete and plan.retrieval_only:
+        saved = "(last_run.json not changed: a retrieval-only run is a probe, not a baseline)"
     elif outcome.complete:
         failed = outcome.run["metrics"]["errors"]
         saved = f"(last_run.json not changed: {failed} question(s) had errors)"
