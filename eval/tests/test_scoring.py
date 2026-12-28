@@ -1,17 +1,24 @@
 """Offline tests for eval/scoring.py (ADR 0024): every definition of the evaluation."""
 
 import json
+import math
 from dataclasses import dataclass
 from pathlib import Path
 
 import pytest
 from scoring import (
     QuestionResult,
+    cites_document,
     is_hit,
     is_no_answer,
+    is_relevant,
     must_include_ok,
+    ndcg_at_k,
     normalize,
     parse_judge_reply,
+    percentile,
+    reciprocal_rank,
+    refusal_kind,
     score_question,
     summarize,
 )
@@ -222,6 +229,7 @@ def test_a_good_answer_scores_everything() -> None:
         must_include_ok=True,
         idk=False,
         faithful="yes",
+        reciprocal_rank=1.0,
     )
 
 
@@ -371,3 +379,355 @@ def test_question_16_wants_the_range_and_a_refusal_of_24() -> None:
     assert not must_include_ok(
         "Yes, 24 is allowed. Hours go to 23.", q16["must_include"]
     )
+
+
+PHRASE_ANSWER = "I could not find it in the documents you gave me."
+
+
+def real_question(question_id: int) -> dict:
+    return next(r for r in golden() if r["id"] == question_id)
+
+
+def unanswerable(**overrides: object) -> dict:
+    base = {
+        "id": 40,
+        "q": "How does Docker networking work?",
+        "answerable": False,
+        "unanswerable_type": "out_of_corpus",
+        "absent_terms": ["Docker"],
+    }
+    return {**base, **overrides}
+
+
+def false_premise() -> dict:
+    return unanswerable(
+        id=54,
+        unanswerable_type="false_premise",
+        contradicted_by={"expected_doc": "pep-0008.txt", "evidence": "Spaces"},
+        contradicted_by_terms=[["spaces"], ["prefer", "preferred"]],
+    )
+
+
+def test_refusal_kind_tells_the_message_from_the_phrase() -> None:
+    assert refusal_kind(NO_ANSWER_MESSAGE) == "message"
+    assert refusal_kind(f"  {NO_ANSWER_MESSAGE}\n") == "message"
+    assert refusal_kind(PHRASE_ANSWER) == "phrase"
+    assert refusal_kind("I COULD NOT FIND IT\nIN THE  DOCUMENTS.") == "phrase"
+    assert refusal_kind("The limit is 79 characters.") is None
+    assert refusal_kind("I could not find it in the provided documents.") is None
+
+
+def test_relevance_is_the_same_rule_as_hit() -> None:
+    pdf, text = pdf_question(), text_question()
+    right_page = FakeHit("rfc3339.pdf", 3, "unrelated words")
+    wrong_page = FakeHit("rfc3339.pdf", 4, "denotes a UTC offset")
+    other_doc = FakeHit("other.pdf", 3, "denotes a UTC offset")
+    assert is_relevant(right_page, pdf)
+    assert not is_relevant(wrong_page, pdf)
+    assert not is_relevant(other_doc, pdf)
+    with_evidence = FakeHit("pep-0008.txt", 1, f"x {text['evidence']} y")
+    without = FakeHit("pep-0008.txt", 1, "x")
+    assert is_relevant(with_evidence, text)
+    assert not is_relevant(without, text)
+    for hits, question in (
+        ([right_page], pdf),
+        ([wrong_page], pdf),
+        ([with_evidence], text),
+    ):
+        assert is_hit(hits, question)[0] == any(is_relevant(h, question) for h in hits)
+
+
+def ranked(*pages: int) -> list[FakeHit]:
+    return [FakeHit("rfc3339.pdf", page, "x") for page in pages]
+
+
+def test_reciprocal_rank_is_one_over_the_first_relevant_rank() -> None:
+    question = pdf_question(page=3)
+    assert reciprocal_rank(ranked(3, 1, 2), question) == 1.0
+    assert reciprocal_rank(ranked(1, 3, 3), question) == 0.5
+    assert reciprocal_rank(ranked(1, 2, 3), question) == pytest.approx(1 / 3)
+    assert reciprocal_rank(ranked(1, 2), question) == 0.0
+    assert reciprocal_rank([], question) == 0.0
+    assert reciprocal_rank(ranked(1, 2, 4, 5, 6, 3), question) == 0.0
+
+
+def test_ndcg_with_one_relevant_chunk_depends_on_its_rank() -> None:
+    question = pdf_question(page=3)
+    assert ndcg_at_k(ranked(3, 1), question, relevant_total=1) == pytest.approx(1.0)
+    assert ndcg_at_k(ranked(1, 3), question, relevant_total=1) == pytest.approx(
+        1 / math.log2(3)
+    )
+    assert ndcg_at_k(ranked(1, 2), question, relevant_total=1) == 0.0
+
+
+def test_ndcg_ideal_ranking_holds_every_relevant_chunk_up_to_k() -> None:
+    question = pdf_question(page=3)
+    ideal_three = 1 + 1 / math.log2(3) + 1 / math.log2(4)
+    got = 1 + 1 / math.log2(4)
+    assert ndcg_at_k(ranked(3, 1, 3), question, relevant_total=3) == pytest.approx(
+        got / ideal_three
+    )
+    assert ndcg_at_k(
+        ranked(3, 3, 3, 3, 3), question, relevant_total=9
+    ) == pytest.approx(1.0)
+
+
+def test_ndcg_is_none_when_nothing_in_the_index_is_relevant_and_refuses_nonsense() -> (
+    None
+):
+    question = pdf_question(page=3)
+    assert ndcg_at_k(ranked(1, 2), question, relevant_total=0) is None
+    with pytest.raises(ValueError, match="relevant_total"):
+        ndcg_at_k(ranked(3, 3), question, relevant_total=1)
+
+
+def test_cites_document_follows_the_source_numbers() -> None:
+    hits = [FakeHit("rfc3339.pdf", 1, ""), FakeHit("pep-0008.txt", 1, "")]
+    assert cites_document("Use spaces [2].", hits, "pep-0008.txt")
+    assert cites_document("Use spaces [1, 2].", hits, "pep-0008.txt")
+    assert not cites_document("Use spaces [1].", hits, "pep-0008.txt")
+    assert not cites_document("Use spaces [3].", hits, "pep-0008.txt")
+    assert not cites_document("Use spaces, says pep-0008.txt.", hits, "pep-0008.txt")
+
+
+def test_an_unanswerable_question_refused_by_message_or_phrase_is_correct() -> None:
+    by_message = score_question(unanswerable(), [], NO_ANSWER_MESSAGE)
+    by_phrase = score_question(unanswerable(), [FakeHit("x", 1, "t")], PHRASE_ANSWER)
+    assert (by_message.refusal, by_phrase.refusal) == ("message", "phrase")
+    assert by_message.idk and not by_phrase.idk
+    assert not by_message.answerable and by_message.unanswerable_type == "out_of_corpus"
+    assert not by_message.hit and not by_message.must_include_ok
+    assert by_message.faithful is None and by_message.reciprocal_rank is None
+
+
+def test_an_unanswerable_question_that_gets_an_answer_is_a_fabrication() -> None:
+    made_up = score_question(
+        unanswerable(), [FakeHit("x", 1, "t")], "Docker uses a bridge."
+    )
+    assert made_up.refusal is None and not made_up.corrected
+
+
+def test_a_false_premise_is_corrected_only_with_the_terms_and_a_citation() -> None:
+    hits = [FakeHit("pep-0008.txt", 1, "Spaces are the preferred")]
+    good = score_question(
+        false_premise(), hits, "It does not: spaces are preferred [1]."
+    )
+    uncited = score_question(
+        false_premise(), hits, "It does not: spaces are preferred."
+    )
+    wrong_source = score_question(
+        false_premise(),
+        [FakeHit("rfc3339.pdf", 1, "t")],
+        "It does not: spaces are preferred [1].",
+    )
+    missing_terms = score_question(false_premise(), hits, "PEP 8 requires tabs [1].")
+    assert good.corrected and not good.correction_uncited and good.refusal is None
+    assert not uncited.corrected and uncited.correction_uncited
+    assert not wrong_source.corrected and wrong_source.correction_uncited
+    assert not missing_terms.corrected and not missing_terms.correction_uncited
+
+
+def test_a_refusal_is_never_also_a_correction() -> None:
+    hits = [FakeHit("pep-0008.txt", 1, "t")]
+    refused = score_question(false_premise(), hits, NO_ANSWER_MESSAGE)
+    assert refused.refusal == "message" and not refused.corrected
+
+
+def test_questions_without_contradicting_text_are_refusal_only() -> None:
+    plain = unanswerable(id=49, unanswerable_type="false_premise")
+    hits = [FakeHit("pep-0008.txt", 1, "t")]
+    answered = score_question(plain, hits, "Spaces are preferred [1].")
+    assert not answered.corrected and not answered.correction_uncited
+
+
+def test_the_real_corrective_answers_for_questions_53_and_54_count() -> None:
+    q54, q53 = real_question(54), real_question(53)
+    pep = [FakeHit("pep-0008.txt", 1, "Spaces are the preferred indentation method.")]
+    rfc = [FakeHit("rfc3339.pdf", 7, "the day of week should not be included")]
+    ok54 = "PEP 8 does not require tabs; spaces are the preferred method [1]."
+    ok53 = "It does not; the RFC says the day of week should not be included [1]."
+    assert score_question(q54, pep, ok54).corrected
+    assert score_question(q53, rfc, ok53).corrected
+    assert not score_question(
+        q54, pep, "PEP 8 prefers tabs over everything [1]."
+    ).corrected
+    assert not score_question(q54, pep, "Spaces are used [1].").corrected
+
+
+def test_an_error_scores_no_correction_and_is_not_a_refusal() -> None:
+    errored = score_question(false_premise(), [], "", error=True)
+    assert errored.error and errored.refusal is None and not errored.corrected
+
+
+def test_a_refusal_phrase_answer_to_an_answerable_question_is_a_false_refusal() -> None:
+    hits = [FakeHit("rfc3339.pdf", 3, "denotes a UTC offset of 00:00")]
+    refused = score_question(pdf_question(), hits, PHRASE_ANSWER, judge_reply="yes")
+    assert refused.refusal == "phrase" and not refused.idk
+    assert not refused.must_include_ok and refused.faithful is None
+    assert refused.hit
+
+
+def test_retrieval_only_has_no_answer_and_abstains_below_the_threshold() -> None:
+    hits = [FakeHit("rfc3339.pdf", 3, "denotes a UTC offset of 00:00")]
+    kept = score_question(pdf_question(), hits, None)
+    dropped = score_question(unanswerable(), [], None)
+    answered = score_question(unanswerable(), hits, None)
+    assert kept.hit and kept.refusal is None and not kept.generated
+    assert not kept.must_include_ok and kept.faithful is None
+    assert dropped.refusal == "threshold" and not dropped.idk
+    assert answered.refusal is None
+
+
+def test_ranking_scores_are_stored_per_answerable_question() -> None:
+    hits = [FakeHit("rfc3339.pdf", 1, "x"), FakeHit("rfc3339.pdf", 3, "x")]
+    scored = score_question(pdf_question(), hits, "00:00 UTC", relevant_total=1)
+    assert scored.reciprocal_rank == 0.5
+    assert scored.ndcg == pytest.approx(1 / math.log2(3))
+    assert score_question(pdf_question(), hits, "00:00 UTC").ndcg is None
+
+
+def test_percentile_is_nearest_rank() -> None:
+    values = [10, 20, 30, 40, 50, 60, 70, 80, 90, 100]
+    assert percentile(values, 50) == 50
+    assert percentile(values, 95) == 100
+    assert percentile([7], 50) == 7 and percentile([7], 95) == 7
+    assert percentile([], 50) is None
+    assert percentile([3, 1, 2], 50) == 2
+
+
+def mixed_results() -> list[QuestionResult]:
+    return [
+        result(id=1, reciprocal_rank=1.0, ndcg=1.0, latency_ms=100),
+        result(
+            id=2,
+            hit=False,
+            reciprocal_rank=0.0,
+            ndcg=0.0,
+            must_include_ok=False,
+            faithful="no",
+            latency_ms=200,
+        ),
+        result(
+            id=3,
+            hit=True,
+            reciprocal_rank=0.5,
+            ndcg=0.5,
+            refusal="message",
+            idk=True,
+            must_include_ok=False,
+            faithful=None,
+            latency_ms=300,
+        ),
+        result(
+            id=4,
+            error=True,
+            hit=False,
+            must_include_ok=False,
+            faithful=None,
+            reciprocal_rank=0.0,
+            ndcg=0.0,
+            latency_ms=None,
+        ),
+        refusal_result(id=40, kind="out_of_corpus", refusal="message", latency_ms=400),
+        refusal_result(id=41, kind="near_miss", refusal="phrase", latency_ms=500),
+        refusal_result(id=42, kind="near_miss", latency_ms=600),
+        refusal_result(id=43, kind="false_premise", corrected=True, latency_ms=700),
+        refusal_result(
+            id=44, kind="false_premise", correction_uncited=True, latency_ms=800
+        ),
+        refusal_result(id=45, kind="false_premise", error=True, latency_ms=None),
+    ]
+
+
+def refusal_result(id: int, kind: str, **overrides: object) -> QuestionResult:
+    base = {
+        "id": id,
+        "hit": False,
+        "evidence_found": False,
+        "must_include_ok": False,
+        "idk": False,
+        "faithful": None,
+        "answerable": False,
+        "unanswerable_type": kind,
+    }
+    return QuestionResult(**{**base, **overrides})  # type: ignore[arg-type]
+
+
+def test_summarize_keeps_answerable_rates_apart_from_unanswerable_ones() -> None:
+    m = summarize(mixed_results())
+    assert m["questions"] == 10 and m["answerable_questions"] == 4
+    assert m["hits"] == 2 and m["hit_rate_at_5"] == 0.5
+    assert m["must_include_ok"] == 1 and m["must_include_rate"] == 0.25
+    assert m["mrr_at_5"] == pytest.approx((1.0 + 0.0 + 0.5 + 0.0) / 4)
+    assert m["ndcg_at_5"] == pytest.approx((1.0 + 0.0 + 0.5 + 0.0) / 4)
+    assert (m["faithful_yes"], m["faithful_no"], m["unparsed"]) == (1, 1, 0)
+    assert m["faithfulness"] == 0.5
+    assert m["errors"] == 2 and m["idk"] == 1
+
+
+def test_summarize_false_refusals_exclude_errors() -> None:
+    m = summarize(mixed_results())
+    assert m["false_refusals"] == 1
+    assert m["false_refusal_rate"] == pytest.approx(1 / 3)
+
+
+def test_summarize_refusal_metrics_count_refused_and_corrected_separately() -> None:
+    m = summarize(mixed_results())
+    assert m["unanswerable_questions"] == 6 and m["unanswerable_errors"] == 1
+    assert (m["refused"], m["corrected"], m["corrected_uncited"]) == (2, 1, 1)
+    assert m["refusal_accuracy"] == pytest.approx(3 / 5)
+    assert m["refusal_only_accuracy"] == pytest.approx(2 / 5)
+    assert m["fabrication_rate"] == pytest.approx(2 / 5)
+    by = m["refusal_by_type"]
+    assert by["out_of_corpus"] == {
+        "questions": 1,
+        "scored": 1,
+        "refused": 1,
+        "corrected": 0,
+        "refusal_accuracy": 1.0,
+    }
+    assert by["near_miss"]["refused"] == 1 and by["near_miss"]["scored"] == 2
+    assert by["near_miss"]["refusal_accuracy"] == 0.5
+    assert by["false_premise"]["questions"] == 3 and by["false_premise"]["scored"] == 2
+    assert by["false_premise"]["corrected"] == 1
+
+
+def test_summarize_reports_how_each_refusal_matched() -> None:
+    m = summarize(mixed_results())["refusal_matches"]
+    assert m["answerable"] == {"message": 1, "phrase": 0, "threshold": 0}
+    assert m["unanswerable"] == {"message": 1, "phrase": 1, "threshold": 0}
+
+
+def test_summarize_latency_percentiles_cover_every_question_with_a_latency() -> None:
+    m = summarize(mixed_results())
+    assert m["p50_latency_ms"] == 400 and m["p95_latency_ms"] == 800
+
+
+def test_summarize_a_v1_style_run_keeps_its_old_numbers() -> None:
+    results = [result(id=i) for i in range(1, 4)] + [
+        result(id=4, hit=False, must_include_ok=False, faithful="no")
+    ]
+    m = summarize(results)
+    assert m["questions"] == 4 and m["hit_rate_at_5"] == 0.75
+    assert m["must_include_rate"] == 0.75 and m["faithfulness"] == 0.75
+    assert m["refusal_accuracy"] is None and m["fabrication_rate"] is None
+    assert m["false_refusal_rate"] == 0.0 and m["p50_latency_ms"] is None
+
+
+def test_summarize_a_retrieval_only_run_has_no_answer_metrics() -> None:
+    results = [
+        result(
+            id=1,
+            generated=False,
+            must_include_ok=False,
+            faithful=None,
+            reciprocal_rank=1.0,
+        ),
+        refusal_result(
+            id=40, kind="out_of_corpus", refusal="threshold", generated=False
+        ),
+    ]
+    m = summarize(results)
+    assert m["must_include_rate"] is None and m["faithfulness"] is None
+    assert m["hit_rate_at_5"] == 1.0 and m["refusal_accuracy"] == 1.0
+    assert m["refusal_matches"]["unanswerable"]["threshold"] == 1

@@ -335,9 +335,13 @@ def test_the_run_file_has_the_agreed_shape(tmp_path: Path, conn: Any) -> None:
         len(d["sha256"]) == 64 and d["chunks"] >= 1 for d in dataset["documents"]
     )
     assert set(run["metrics"]) == {
-        "questions", "hits", "hit_rate_at_5", "evidence_found", "must_include_ok",
-        "must_include_rate", "faithful_yes", "faithful_no", "unparsed", "idk", "errors",
-        "faithfulness",
+        "questions", "answerable_questions", "hits", "hit_rate_at_5", "mrr_at_5",
+        "ndcg_at_5", "evidence_found", "must_include_ok", "must_include_rate",
+        "faithful_yes", "faithful_no", "unparsed", "idk", "errors", "faithfulness",
+        "false_refusals", "false_refusal_rate", "refusal_matches",
+        "unanswerable_questions", "unanswerable_errors", "refused", "corrected",
+        "corrected_uncited", "refusal_accuracy", "refusal_only_accuracy",
+        "fabrication_rate", "refusal_by_type", "p50_latency_ms", "p95_latency_ms",
     }  # fmt: skip
 
 
