@@ -2209,3 +2209,126 @@ def test_the_progress_line_shows_no_must_include_verdict_when_nothing_was_genera
     assert "hit=Y must=- " in run_eval._progress_line(1, 3, retrieved)
     assert "must=Y " in run_eval._progress_line(2, 3, answered)
     assert "must=N " in run_eval._progress_line(3, 3, missed)
+
+
+class ScriptedGenaiClient:
+    """A stand-in Gemini client that works through a script of failures and replies, one per
+    call, and records every call (a fake network that times out)."""
+
+    def __init__(self, *script: BaseException | str) -> None:
+        self.script = list(script)
+        self.calls: list[dict[str, Any]] = []
+        self.models = self
+
+    def generate_content(self, **kwargs: Any) -> Any:
+        self.calls.append(kwargs)
+        step = self.script.pop(0)
+        if isinstance(step, BaseException):
+            raise step
+        return type("Reply", (), {"text": step})()
+
+
+def test_the_judge_tries_a_timed_out_call_once_more_and_returns_the_reply() -> None:
+    import httpx2
+
+    client = ScriptedGenaiClient(httpx2.ReadTimeout("slow"), "yes")
+    assert GeminiJudge("k", "m", client=client).verdict("s", "u") == "yes"
+    assert len(client.calls) == 2 and client.calls[0] == client.calls[1]
+
+
+@pytest.mark.parametrize("module_name", ["httpx", "httpx2"])
+def test_the_judge_gives_up_after_two_timed_out_tries(module_name: str) -> None:
+    import importlib
+
+    module = importlib.import_module(module_name)
+    client = ScriptedGenaiClient(
+        module.ReadTimeout("slow"), module.ConnectTimeout("slow")
+    )
+    with pytest.raises(JudgeError, match="on all 2 tries") as error:
+        GeminiJudge("k", "m", client=client).verdict("s", "u")
+    assert error.value.status is None and len(client.calls) == 2
+    assert not run_eval.is_server_error(error.value)
+    assert not run_eval.is_rate_limit(error.value)
+
+
+def test_the_judge_does_not_retry_an_api_error_at_the_network_level() -> None:
+    broken = genai_errors.ServerError(
+        503, {"error": {"message": "busy", "status": "Y"}}
+    )
+    client = ScriptedGenaiClient(broken, "yes")
+    with pytest.raises(JudgeError, match="HTTP 503"):
+        GeminiJudge("k", "m", client=client).verdict("s", "u")
+    assert len(client.calls) == 1
+    limited = genai_errors.ClientError(429, {"error": {"message": "q", "status": "X"}})
+    client = ScriptedGenaiClient(limited, "yes")
+    with pytest.raises(JudgeRateLimitError):
+        GeminiJudge("k", "m", client=client).verdict("s", "u")
+    assert len(client.calls) == 1
+
+
+def test_the_judge_client_gets_a_30_second_network_timeout(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    seen: list[dict[str, Any]] = []
+
+    def fake_client(**kwargs: Any) -> Any:
+        seen.append(kwargs)
+        return ScriptedGenaiClient("yes")
+
+    monkeypatch.setattr(run_eval.genai, "Client", fake_client)
+    GeminiJudge("key", "m")
+    GeminiJudge("key", "m", timeout_seconds=12)
+    assert [call["http_options"].timeout for call in seen] == [30000, 12000]
+    assert safety.JUDGE_HTTP_TIMEOUT_SECONDS == 30 and safety.JUDGE_NETWORK_TRIES == 2
+
+
+def test_both_judge_tries_fit_inside_the_step_limit() -> None:
+    worst = safety.JUDGE_HTTP_TIMEOUT_SECONDS * safety.JUDGE_NETWORK_TRIES
+    assert worst < safety.QUESTION_TIMEOUT_SECONDS
+
+
+def test_the_judge_prompt_model_and_temperature_are_unchanged() -> None:
+    client = ScriptedGenaiClient("yes")
+    GeminiJudge("k", "judge-model", client=client).verdict("the system", "the user")
+    call = client.calls[0]
+    assert call["model"] == "judge-model" and call["contents"] == "the user"
+    assert call["config"].system_instruction == "the system"
+    assert call["config"].temperature == run_eval.JUDGE_TEMPERATURE == 0
+
+
+def test_a_run_absorbs_one_judge_timeout_and_records_no_error(
+    tmp_path: Path, conn: Any
+) -> None:
+    import httpx2
+
+    slow_once = GeminiJudge(
+        "k",
+        "judge-model-x",
+        client=ScriptedGenaiClient(httpx2.ReadTimeout("slow"), "yes"),
+    )
+    run = make_run(tmp_path, conn, judge=slow_once).run
+    first = run["questions"][0]
+    assert first["error"] is None and first["faithful"] == "yes"
+    assert first["attempts"]["judge"] == 1
+
+
+def test_a_run_records_a_judge_that_times_out_twice_and_goes_on(
+    tmp_path: Path, conn: Any
+) -> None:
+    import httpx2
+
+    class AlwaysSlow(GeminiJudge):
+        def __init__(self) -> None:
+            super().__init__(
+                "k",
+                "judge-model-x",
+                client=ScriptedGenaiClient(*[httpx2.ReadTimeout("slow")] * 8),
+            )
+
+    run = make_run(tmp_path, conn, judge=AlwaysSlow()).run
+    assert run["complete"] and run["metrics"]["total_errors"] >= 1
+    first = run["questions"][0]
+    assert first["error"].startswith(
+        "judge: JudgeError: judge: ReadTimeout on all 2 tries"
+    )
+    assert len(run["questions"]) == 3

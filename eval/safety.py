@@ -50,6 +50,8 @@ EMBED_BATCH_TEXTS = 20
 EMBED_PAUSE_SECONDS = 20
 CHAT_GAP_SECONDS = 6
 QUESTION_TIMEOUT_SECONDS = 120
+JUDGE_HTTP_TIMEOUT_SECONDS = 30
+JUDGE_NETWORK_TRIES = 2
 INGEST_TIMEOUT_SECONDS = 900
 RETRY_EXTRA_ATTEMPTS = 2
 RETRY_WAIT_SECONDS = 15
@@ -535,6 +537,12 @@ def format_plan(plan: Plan) -> str:
             "(a hung ingest stops the run and saves a partial file)."
         ),
         (
+            f"  Judge calls: each try has its own {JUDGE_HTTP_TIMEOUT_SECONDS} s network timeout and "
+            f"is tried once more if the network times out ({JUDGE_NETWORK_TRIES} tries at most), "
+            f"inside the {plan.question_timeout} s step limit. The second try is not counted in the "
+            "totals above."
+        ),
+        (
             f"  Server errors: an answer or judge call that fails with a server error (5xx or "
             f'"AI service unavailable"; never a 429) is tried up to {plan.retry_attempts} more '
             f"times, {plan.retry_wait} s apart. If it still fails, the question is recorded as "
@@ -554,7 +562,12 @@ def format_plan(plan: Plan) -> str:
         "  The run stops at the first rate-limit error and saves a partial run marked incomplete.",
     ]
     if plan.retrieval_only:
-        chat_only = ("  Chat calls", "  Server errors", "  Time limits")
+        chat_only = (
+            "  Chat calls",
+            "  Judge calls",
+            "  Server errors",
+            "  Time limits",
+        )
         lines = [line for line in lines if not line.startswith(chat_only)]
         lines = [
             "  chat model      not called (retrieval only)"

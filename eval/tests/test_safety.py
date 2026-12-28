@@ -751,3 +751,14 @@ def test_a_plain_plan_keeps_the_old_printout() -> None:
     text = format_plan(make_plan(500))
     assert "mode  " not in text and "answerable" not in text
     assert "answers               at most 20" in text
+
+
+def test_the_printout_explains_the_judge_network_timeout() -> None:
+    text = format_plan(make_plan(800, questions=54, answerable=36))
+    assert (
+        "Judge calls: each try has its own 30 s network timeout and is tried once more "
+        "if the network times out (2 tries at most), inside the 120 s step limit."
+        in text
+    )
+    only = format_plan(make_plan(800, questions=54, answerable=36, retrieval_only=True))
+    assert "Judge calls:" not in only

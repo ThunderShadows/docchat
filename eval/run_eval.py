@@ -31,6 +31,8 @@ from pathlib import Path
 from typing import Any, Protocol
 
 import _backend_path  # noqa: F401  (side effect: backend/ on sys.path)
+import httpx
+import httpx2
 from audit import export_audit, format_audit_score, score_audit
 from google import genai
 from google.genai import errors as genai_errors
@@ -42,6 +44,8 @@ from safety import (
     EMBED_BATCH_TEXTS,
     EMBED_PAUSE_SECONDS,
     INGEST_TIMEOUT_SECONDS,
+    JUDGE_HTTP_TIMEOUT_SECONDS,
+    JUDGE_NETWORK_TRIES,
     QUESTION_TIMEOUT_SECONDS,
     RETRY_EXTRA_ATTEMPTS,
     RETRY_WAIT_SECONDS,
@@ -132,26 +136,48 @@ def build_judge_prompt(question: str, context: str, answer: str) -> tuple[str, s
 
 
 class GeminiJudge:
-    """One non-streaming Gemini call at temperature 0, with the same key as the app."""
+    """One non-streaming Gemini call at temperature 0, with the same key as the app.
 
-    def __init__(self, api_key: str, model: str, client: Any = None) -> None:
+    Like the app's answer call (ADR 0030) it has its own network timeout, and a timed-out
+    or otherwise failed connection is tried once more. Both tries fit inside the step limit
+    (2 x 30 s against 120 s). The prompt, the model and the temperature are unchanged.
+    """
+
+    def __init__(
+        self,
+        api_key: str,
+        model: str,
+        client: Any = None,
+        timeout_seconds: float = JUDGE_HTTP_TIMEOUT_SECONDS,
+    ) -> None:
         self.model = model
-        self._client = client or genai.Client(api_key=api_key)
+        self._client = client or genai.Client(
+            api_key=api_key,
+            http_options=genai_types.HttpOptions(timeout=int(timeout_seconds * 1000)),
+        )
 
     def verdict(self, system: str, user: str) -> str:
-        try:
-            response = self._client.models.generate_content(
-                model=self.model,
-                contents=user,
-                config=genai_types.GenerateContentConfig(
-                    system_instruction=system, temperature=JUDGE_TEMPERATURE
-                ),
-            )
-        except genai_errors.APIError as exc:
-            if exc.code == 429:
-                raise JudgeRateLimitError("judge: HTTP 429") from exc
-            raise JudgeError(f"judge: HTTP {exc.code}", status=exc.code) from exc
-        return response.text or ""
+        for attempt in range(1, JUDGE_NETWORK_TRIES + 1):
+            try:
+                response = self._client.models.generate_content(
+                    model=self.model,
+                    contents=user,
+                    config=genai_types.GenerateContentConfig(
+                        system_instruction=system, temperature=JUDGE_TEMPERATURE
+                    ),
+                )
+            except genai_errors.APIError as exc:
+                if exc.code == 429:
+                    raise JudgeRateLimitError("judge: HTTP 429") from exc
+                raise JudgeError(f"judge: HTTP {exc.code}", status=exc.code) from exc
+            except (httpx.TransportError, httpx2.TransportError) as exc:
+                if attempt == JUDGE_NETWORK_TRIES:
+                    raise JudgeError(
+                        f"judge: {type(exc).__name__} on all {JUDGE_NETWORK_TRIES} tries"
+                    ) from exc
+                continue
+            return response.text or ""
+        raise AssertionError("unreachable")
 
 
 def is_rate_limit(error: BaseException) -> bool:
