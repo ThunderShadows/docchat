@@ -377,3 +377,88 @@ def test_the_default_margins_are_one_question_worth(tmp_path: Path) -> None:
     ws.write_baseline()
     _, text = ws.run()
     assert "margins   answerable 0.0278, refusal 0.0556, max errors 0" in text
+
+
+def rejudged_run(sha: str = "abc") -> dict[str, Any]:
+    import rejudge
+    from test_rejudge import make_run
+
+    new = rejudge.build_rejudged_run(
+        make_run(),
+        {2: ("yes", None, 1)},
+        run_id="20261229T100000Z-baseline-v2-vector",
+        rejudged_at="2026-12-29T10:00:00Z",
+    )
+    new["dataset"] = {"sha256": sha}
+    new["metrics"]["total_errors"] = 0
+    return new
+
+
+def test_a_rejudged_run_with_full_provenance_and_matching_metrics_is_accepted() -> None:
+    import rejudge
+    from test_rejudge import make_run
+
+    run = rejudge.build_rejudged_run(
+        make_run(),
+        {2: ("yes", None, 1)},
+        run_id="r",
+        rejudged_at="2026-12-29T10:00:00Z",
+    )
+    run["dataset"] = {"sha256": "abc"}
+    checks = check_gate.check_run("baseline", run, "abc", 1)
+    assert failed(checks) == []
+    names = [c.name for c in checks]
+    assert "baseline re-judge provenance is complete" in names
+    assert "baseline metrics match its stored questions" in names
+    detail = next(c.detail for c in checks if "provenance" in c.name)
+    assert "Q2" in detail and "20261228T080000Z-baseline-v2-vector" in detail
+
+
+@pytest.mark.parametrize(
+    "key", ["rejudged_from", "rejudged_question_ids", "rejudged_at"]
+)
+def test_a_rejudged_run_missing_a_provenance_field_is_rejected(key: str) -> None:
+    run = rejudged_run()
+    del run[key]
+    run["metrics"] = {**run["metrics"]}
+    assert "baseline re-judge provenance is complete" in failed(
+        check_gate.check_run("baseline", run, "abc", 5)
+    )
+
+
+def test_a_marker_without_any_provenance_field_is_rejected() -> None:
+    run = rejudged_run()
+    for key in ("rejudged_from", "rejudged_question_ids", "rejudged_at"):
+        del run[key]
+    assert "baseline re-judge provenance is complete" in failed(
+        check_gate.check_run("baseline", run, "abc", 5)
+    )
+
+
+def test_a_rejudged_run_with_a_different_golden_is_rejected() -> None:
+    run = rejudged_run(sha="other")
+    assert "baseline matches golden.jsonl" in failed(
+        check_gate.check_run("baseline", run, "abc", 5)
+    )
+
+
+def test_a_rejudged_run_whose_metrics_were_edited_is_rejected() -> None:
+    import rejudge
+    from test_rejudge import make_run
+
+    run = rejudge.build_rejudged_run(
+        make_run(), {2: ("yes", None, 1)}, run_id="r", rejudged_at="t"
+    )
+    run["dataset"] = {"sha256": "abc"}
+    run["metrics"]["faithfulness"] = 1.0
+    run["metrics"]["faithful_yes"] += 5
+    assert "baseline metrics match its stored questions" in failed(
+        check_gate.check_run("baseline", run, "abc", 5)
+    )
+
+
+def test_a_plain_run_is_not_asked_for_provenance() -> None:
+    names = [
+        c.name for c in check_gate.check_run("baseline", run_file("abc"), "abc", 0)
+    ]
+    assert not any("provenance" in n or "stored questions" in n for n in names)

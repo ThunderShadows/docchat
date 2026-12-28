@@ -12,7 +12,10 @@ It checks two things.
    by at most one question's worth: 1 / (answerable questions) for answerable-only metrics,
    1 / (unanswerable questions) for the refusal metrics. Both margins are flags. A run with
    more than --max-errors errored questions (default 0) fails, so a baseline with errors
-   cannot quietly shrink the denominators.
+   cannot quietly shrink the denominators. A run made by `run_eval.py --rejudge` is accepted
+   only with all three provenance fields (rejudged_from, rejudged_question_ids,
+   rejudged_at) that agree with its per-question markers, and with metrics that recompute
+   from its stored questions; the golden SHA must match like for any other run.
 
 What it does not do: it cannot re-run the pipeline, so it catches a broken golden file, a
 broken scorer or a committed run that got worse. A code regression that has not been
@@ -33,6 +36,7 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
+from rejudge import provenance_problem, rescore
 from scoring import UNANSWERABLE_TYPES
 
 EVAL_DIR = Path(__file__).resolve().parent
@@ -241,6 +245,45 @@ def check_run(
     sha = run.get("dataset", {}).get("sha256")
     errors = total_errors(run)
     same = sha == golden_sha256
+    return [
+        *_provenance_checks(label, run),
+        *_base_checks(label, run, same, errors, max_errors),
+    ]
+
+
+def _provenance_checks(label: str, run: Mapping[str, Any]) -> list[Check]:
+    """A re-judged run is accepted only with complete provenance fields and metrics that
+    recompute from its stored questions. A plain run has nothing to check here."""
+    problem = provenance_problem(run)
+    marked = any(q.get("rejudged") for q in run.get("questions", []))
+    if problem is None and not marked and "rejudged_from" not in run:
+        return []
+    if problem is not None:
+        return [Check(f"{label} re-judge provenance is complete", False, problem)]
+    try:
+        consistent = rescore(run) == run.get("metrics")
+    except (KeyError, TypeError, ValueError):
+        consistent = False
+    ids = ", ".join(f"Q{i}" for i in run["rejudged_question_ids"])
+    return [
+        Check(
+            f"{label} re-judge provenance is complete",
+            True,
+            f"re-judged {ids} from {run['rejudged_from']} at {run['rejudged_at']}",
+        ),
+        Check(
+            f"{label} metrics match its stored questions",
+            consistent,
+            "recomputed from the stored questions and equal"
+            if consistent
+            else "the stored metrics differ from the stored questions",
+        ),
+    ]
+
+
+def _base_checks(
+    label: str, run: Mapping[str, Any], same: bool, errors: int, max_errors: int
+) -> list[Check]:
     return [
         Check(
             f"{label} is complete",
