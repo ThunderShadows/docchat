@@ -9,18 +9,26 @@ import psycopg
 
 from app.embeddings import Embedder
 from app.llm import Llm, LlmUnavailableError
-from app.prompts import build_prompt
+from app.prompts import NO_ANSWER_MESSAGE, build_prompt
 from app.retrieval import Hit, retrieve
 
 logger = logging.getLogger(__name__)
 
-NO_ANSWER_MESSAGE = "I don't know — that isn't covered in your documents."
 GENERIC_ERROR_MESSAGE = "Something went wrong while answering. Please try again."
 
 
 def sse(event: str, data: dict) -> str:
     """One server-sent event. json.dumps escapes newlines, so `data:` is one line."""
     return f"event: {event}\ndata: {json.dumps(data, ensure_ascii=False)}\n\n"
+
+
+def is_no_answer(parts: list[str]) -> bool:
+    """True when the finished answer is exactly `NO_ANSWER_MESSAGE` (ADR 0037).
+
+    Leading and trailing whitespace is ignored; extra words or a changed wording are not
+    a match, so a refusal in the model's own words stays an ordinary answer.
+    """
+    return "".join(parts).strip() == NO_ANSWER_MESSAGE
 
 
 def _sources_payload(hits: list[Hit]) -> dict:
@@ -104,6 +112,7 @@ class AskStream:
                 "top_score": None
                 if self._top_score is None
                 else round(self._top_score, 4),
+                "no_answer": is_no_answer(parts),
             },
         )
 

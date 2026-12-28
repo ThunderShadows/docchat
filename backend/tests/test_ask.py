@@ -296,3 +296,88 @@ def test_bad_request_bodies_are_422_and_saved_nowhere(
 
     assert response.status_code == 422
     assert query_rows(db) == []
+
+
+def done_event(
+    client: TestClient, question: str
+) -> tuple[list[tuple[str, dict]], dict]:
+    events = parse_sse(ask(client, question).text)
+    assert events[-1][0] == "done"
+    return events, events[-1][1]
+
+
+def test_done_says_no_answer_false_for_a_normal_answer(
+    client: TestClient, use_llm, animals: list[str]
+) -> None:
+    use_llm(FakeLlm("Cats sleep a lot [1]."))
+
+    _, done = done_event(client, animals[0])
+
+    assert done["no_answer"] is False
+
+
+def test_done_says_no_answer_true_on_the_zero_hits_path(
+    client: TestClient, use_llm
+) -> None:
+    llm = use_llm(FakeLlm())
+
+    events, done = done_event(client, "Anything at all?")
+
+    assert events[0][1] == {"sources": []}
+    assert done["no_answer"] is True
+    assert llm.calls == []
+
+
+def test_done_says_no_answer_true_when_the_model_replies_with_the_exact_message(
+    client: TestClient, db: psycopg.Connection, use_llm, animals: list[str]
+) -> None:
+    use_llm(FakeLlm(NO_ANSWER_MESSAGE))
+
+    events, done = done_event(client, animals[0])
+
+    assert len(events[0][1]["sources"]) == 1
+    assert done["no_answer"] is True
+    [(_, answer, _, top_score)] = query_rows(db)
+    assert answer == NO_ANSWER_MESSAGE
+    assert top_score == pytest.approx(1.0, abs=1e-4)
+
+
+def test_done_ignores_whitespace_around_the_exact_message(
+    client: TestClient, use_llm, animals: list[str]
+) -> None:
+    use_llm(FakeLlm(f"\n {NO_ANSWER_MESSAGE} \n"))
+
+    _, done = done_event(client, animals[0])
+
+    assert done["no_answer"] is True
+
+
+@pytest.mark.parametrize(
+    "answer",
+    [
+        "I could not find the answer in the provided documents.",
+        f"{NO_ANSWER_MESSAGE} Cats sleep a lot [1].",
+        f'"{NO_ANSWER_MESSAGE}"',
+        NO_ANSWER_MESSAGE.lower(),
+        NO_ANSWER_MESSAGE.removesuffix("."),
+    ],
+)
+def test_done_says_no_answer_false_for_anything_but_the_exact_message(
+    client: TestClient, use_llm, animals: list[str], answer: str
+) -> None:
+    use_llm(FakeLlm(answer))
+
+    _, done = done_event(client, animals[0])
+
+    assert done["no_answer"] is False
+
+
+def test_a_stream_that_fails_sends_an_error_and_no_done(
+    client: TestClient, use_llm, animals: list[str]
+) -> None:
+    use_llm(Scripted([NO_ANSWER_MESSAGE[:10]], error=RuntimeError("boom")))
+
+    names = [name for name, _ in parse_sse(ask(client, animals[0]).text)]
+
+    assert names[-1] == "error"
+    assert "done" not in names
