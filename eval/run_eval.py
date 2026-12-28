@@ -38,6 +38,14 @@ from google import genai
 from google.genai import errors as genai_errors
 from google.genai import types as genai_types
 from pgvector.psycopg import register_vector
+from rejudge import (
+    RejudgeError,
+    build_rejudged_run,
+    check_rejudgeable,
+    format_rejudge_plan,
+    judge_step,
+    other_errors,
+)
 from safety import (
     CHAT_GAP_SECONDS,
     DEFAULT_MAX_CALLS,
@@ -1052,6 +1060,12 @@ def build_parser() -> argparse.ArgumentParser:
         metavar="AUDIT_JSON",
         help="compare the judge with your labels in an exported audit file",
     )
+    parser.add_argument(
+        "--rejudge",
+        type=Path,
+        metavar="RUN_FILE",
+        help="judge again only the questions whose judge step errored, from a saved run",
+    )
     return parser
 
 
@@ -1086,6 +1100,120 @@ def _audit_command(
     return 0
 
 
+def _rejudge_command(
+    args: argparse.Namespace,
+    *,
+    runs_dir: Path,
+    last_run_path: Path,
+    base_settings: Settings | None,
+    make_judge: Callable[[Settings], Judge],
+    ask: Callable[[str], str],
+    interactive: bool | None,
+    out: Callable[[str], None],
+    sleep: Callable[[float], None],
+    clock: Callable[[], float],
+    now: Callable[[], datetime],
+) -> int:
+    """--rejudge: judge again only the questions whose judge step errored.
+
+    Reuses the stored answer and sources, calls only the judge, and writes a new run file
+    (the original is never edited). Exit codes: 0 written, 1 refused, 2 not confirmed,
+    3 stopped by a 429 (nothing written).
+    """
+    try:
+        run = json.loads(args.rejudge.read_text(encoding="utf-8"))
+        ids = check_rejudgeable(run)
+        base = base_settings or Settings()
+        settings = build_eval_settings(base, run["settings"]["chunk_size"])
+        if not settings.gemini_api_key:
+            raise SafetyError("GEMINI_API_KEY is not set")
+        if settings.gemini_chat_model != run["settings"]["judge_model"]:
+            raise SafetyError(
+                f"the judge model changed (the run used {run['settings']['judge_model']}, "
+                f"the settings say {settings.gemini_chat_model}): re-judging would mix models"
+            )
+        if len(ids) > args.max_calls:
+            raise SafetyError(
+                f"the plan needs up to {len(ids)} API calls, above the cap of "
+                f"{args.max_calls} (--max-calls)"
+            )
+        run_label = run["label"]
+    except (OSError, ValueError, KeyError, RejudgeError, SafetyError) as error:
+        print(f"Refused: {error}", file=sys.stderr)
+        return 1
+
+    out(
+        format_rejudge_plan(
+            run,
+            ids,
+            judge_model=settings.gemini_chat_model,
+            network_timeout=JUDGE_HTTP_TIMEOUT_SECONDS,
+            tries=JUDGE_NETWORK_TRIES,
+            step_limit=QUESTION_TIMEOUT_SECONDS,
+            others=other_errors(run, ids),
+            source_name=args.rejudge.name,
+            calls_cap=args.max_calls,
+        )
+    )
+    if args.plan:
+        return 0
+    if not confirm_start(args.yes, ask=ask, interactive=interactive):
+        out("Not started.")
+        return 2
+
+    judge = PacedJudge(make_judge(settings), ChatPacer(sleep=sleep, clock=clock))
+    records = {q["id"]: q for q in run["questions"]}
+    replies: dict[int, tuple[str | None, str | None, int]] = {}
+    for question_id in ids:
+        tries = {"judge": 0}
+        try:
+            raw = attempt_with_retries(
+                functools.partial(
+                    judge_step, records[question_id], judge.verdict, build_judge_prompt
+                ),
+                key="judge",
+                tries=tries,
+                limit=QUESTION_TIMEOUT_SECONDS,
+                extra_attempts=RETRY_EXTRA_ATTEMPTS,
+                wait=RETRY_WAIT_SECONDS,
+                sleep=sleep,
+                log=out,
+                label=f"question {question_id} judge",
+            )
+        except Exception as exc:  # noqa: BLE001 - recorded; only a 429 stops
+            if is_rate_limit(exc):
+                out(
+                    f"Stopped by a rate limit at question {question_id}: {exc}. "
+                    "Nothing was written; try again on a later day."
+                )
+                return 3
+            message = f"judge: {type(exc).__name__}: {str(exc)[:200]}"
+            replies[question_id] = (None, message, tries["judge"])
+            out(f"question {question_id} judge: still an error ({message})")
+        else:
+            replies[question_id] = (raw, None, tries["judge"])
+            out(f"question {question_id} judge: reply {raw.strip()[:20]!r}")
+
+    moment = now()
+    new = build_rejudged_run(
+        run,
+        replies,
+        run_id=f"{moment:%Y%m%dT%H%M%SZ}-{run_label}",
+        rejudged_at=iso(moment),
+    )
+    errors = new["metrics"]["total_errors"]
+    clean = new["complete"] is True and errors == 0
+    path = write_run(new, runs_dir, last_run_path if clean else None)
+    out(format_summary(new))
+    saved = (
+        "and last_run.json"
+        if clean
+        else f"(last_run.json not changed: {errors} question(s) had errors)"
+    )
+    out(f"Saved {path} {saved}. The original run file was not edited.")
+    return 0
+
+
 def _default_judge(settings: Settings) -> Judge:
     return GeminiJudge(settings.gemini_api_key, settings.gemini_chat_model)
 
@@ -1108,9 +1236,24 @@ def main(
     out: Callable[[str], None] = _say,
     sleep: Callable[[float], None] = time.sleep,
     clock: Callable[[], float] = time.monotonic,
+    now: Callable[[], datetime] = utc_now,
 ) -> int:
     """Exit codes: 0 finished, 1 refused by a guard, 2 not confirmed, 3 stopped by a 429."""
     args = build_parser().parse_args(argv)
+    if args.rejudge is not None:
+        return _rejudge_command(
+            args,
+            runs_dir=runs_dir,
+            last_run_path=last_run_path,
+            base_settings=base_settings,
+            make_judge=make_judge,
+            ask=ask,
+            interactive=interactive,
+            out=out,
+            sleep=sleep,
+            clock=clock,
+            now=now,
+        )
     if args.export_audit is not None or args.score_audit is not None:
         return _audit_command(args, last_run_path, audits_dir, out)
     if args.chunk_size is None:
