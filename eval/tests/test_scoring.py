@@ -415,7 +415,42 @@ def test_refusal_kind_tells_the_message_from_the_phrase() -> None:
     assert refusal_kind(PHRASE_ANSWER) == "phrase"
     assert refusal_kind("I COULD NOT FIND IT\nIN THE  DOCUMENTS.") == "phrase"
     assert refusal_kind("The limit is 79 characters.") is None
-    assert refusal_kind("I could not find it in the provided documents.") is None
+    assert refusal_kind("I could not find it in the provided documents.") == "phrase"
+
+
+@pytest.mark.parametrize(
+    "answer",
+    [
+        "I could not find the answer to your question in the provided documents.",
+        "I could not find the answer in the documents.",
+        "I could not find the answer to your question in the documents provided.",
+        'I could not find information regarding "leap-second smearing" in the provided documents.',
+        "I could not find the answer in the documents. The sources give 79 [1].",
+        "Sorry. I COULD NOT FIND the limit\nin the  Documents.",
+        "I could not find information regarding changes to the GIL in Python 3.13 in the provided documents.",
+        "I could not find the limit (see [1].) in the documents.",
+    ],
+)
+def test_the_widened_phrase_counts_the_models_own_wording(answer: str) -> None:
+    assert refusal_kind(answer) == "phrase"
+
+
+@pytest.mark.parametrize(
+    "answer",
+    [
+        "The limit is 79 characters [1].",
+        "I could not find the limit. In the documents, lines are 79 characters [1].",
+        "I could not find the limit! Version 3.13 lists 79 in the documents.",
+        "The documents could not find a limit.",
+        "Not found in the documents.",
+        "I could not find it in the sources.",
+        "",
+    ],
+)
+def test_the_widened_phrase_does_not_count_an_answer_or_a_loose_hint(
+    answer: str,
+) -> None:
+    assert refusal_kind(answer) is None
 
 
 def test_relevance_is_the_same_rule_as_hit() -> None:

@@ -15,8 +15,9 @@ Definitions:
   "Retrieved" means what the app keeps: chunks under the minimum score are already gone.
 - must-include: every item must match; an item is a string or a list of alternatives
   (any one is enough). Comparison is lowercase with whitespace collapsed.
-- refusal: the answer is the app's fixed message ("message"), or it contains the fixed
-  phrase the prompt tells the model to use ("phrase"). In retrieval-only runs there is no
+- refusal: the answer is the app's fixed message ("message"), or one sentence of it says
+  it "could not find ... in the (provided) documents" ("phrase"; the rule was widened from
+  one exact sentence after the first v2 baseline, see ADR 0036). In retrieval-only runs there is no
   answer: nothing above the minimum score counts as a refusal ("threshold"). A refusal is
   not an answer: it fails must-include and is left out of the faithfulness rate.
 - unanswerable question: correct if it is refused, or (false-premise questions that name
@@ -43,7 +44,11 @@ from app.ask import NO_ANSWER_MESSAGE
 
 RETRIEVAL_K = 5
 UNANSWERABLE_TYPES = ("out_of_corpus", "near_miss", "false_premise")
-REFUSAL_PHRASE = "could not find it in the documents"
+REFUSAL_PHRASE = "could not find ... in the (provided) documents"
+REFUSAL_PATTERN = re.compile(
+    r"could not find\b(?:(?![.!?](?:\s|$)).)*?\bin the (?:provided )?documents?\b",
+    re.IGNORECASE,
+)
 REFUSAL_KINDS = ("message", "phrase", "threshold")
 
 Verdict = Literal["yes", "no", "unparsed"]
@@ -108,10 +113,11 @@ def is_no_answer(answer: str) -> bool:
 
 
 def refusal_kind(answer: str) -> Literal["message", "phrase"] | None:
-    """How the answer refuses, if it does: the exact fixed message, or the fixed phrase."""
+    """How the answer refuses, if it does: the exact fixed message, or a sentence that says
+    it could not find the answer in the (provided) documents."""
     if is_no_answer(answer):
         return "message"
-    if REFUSAL_PHRASE in normalize(answer):
+    if REFUSAL_PATTERN.search(normalize(answer)):
         return "phrase"
     return None
 

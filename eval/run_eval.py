@@ -861,7 +861,7 @@ def _settings_block(
         "judge_model": judge.model if judge else None,
         "judge_temperature": JUDGE_TEMPERATURE,
         "refusal_rule": (
-            f'the fixed message, or an answer containing "{REFUSAL_PHRASE}"; '
+            f'the fixed message, or a sentence matching "{REFUSAL_PHRASE}"; '
             "retrieval-only: nothing at or above the minimum score"
         ),
         "database": f"{plan.db_name} on {plan.db_host}",
