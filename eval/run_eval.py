@@ -77,6 +77,7 @@ from scoring import (
     QuestionResult,
     refusal_kind,
     score_question,
+    shown_lines,
     stability,
     summarize,
 )
@@ -478,6 +479,8 @@ class AppAnswer:
     text: str
     latency_ms: int | None
     error: str | None
+    sources_shown: int | None = None
+    no_answer: bool | None = None
 
 
 def _parse_event(text: str) -> tuple[str, dict[str, Any]]:
@@ -501,17 +504,22 @@ def ask_through_app(
     tokens: list[str] = []
     latency_ms: int | None = None
     error: str | None = None
+    sources_shown: int | None = None
+    no_answer: bool | None = None
     for raw in stream.events():
         event, data = _parse_event(raw)
-        if event == "token":
+        if event == "sources":
+            sources_shown = len(data.get("sources", []))
+        elif event == "token":
             tokens.append(data["token"])
         elif event == "done":
             latency_ms = data.get("latency_ms")
+            no_answer = data.get("no_answer") is True
         elif event == "error":
             error = data.get("message", "error")
     if error == RATE_LIMITED_MESSAGE:
         raise LlmUnavailableError(error, rate_limited=True)
-    return AppAnswer("".join(tokens), latency_ms, error)
+    return AppAnswer("".join(tokens), latency_ms, error, sources_shown, no_answer)
 
 
 @dataclass(frozen=True)
@@ -586,6 +594,9 @@ def _question_record(
             "latency_ms": latency_ms,
         }
     )
+    if result.sources_shown is not None:
+        record["sources_shown"] = result.sources_shown
+        record["no_answer"] = result.no_answer
     if result.answerable:
         record.update(
             {
@@ -750,6 +761,8 @@ def run_evaluation(
                 began = timer()
                 record: dict[str, Any] = {"id": question["id"], "q": question["q"]}
                 answer_text, judge_raw, error_message, latency_ms = "", None, None, None
+                sources_shown: int | None = None
+                no_answer: bool | None = None
                 relevant_total: int | None = None
                 kept: list[Any] = []
                 tries = {"answer": 0, "judge": 0}
@@ -799,6 +812,8 @@ def run_evaluation(
                         answer_text = answered.text
                         latency_ms = answered.latency_ms
                         error_message = answered.error
+                        sources_shown = answered.sources_shown
+                        no_answer = answered.no_answer
 
                         if (
                             answerable
@@ -844,6 +859,8 @@ def run_evaluation(
                     error=error_message is not None,
                     relevant_total=relevant_total,
                     latency_ms=latency_ms,
+                    sources_shown=sources_shown,
+                    no_answer=no_answer,
                 )
                 current.results.append(result)
                 current.records.append(
@@ -991,6 +1008,7 @@ def format_summary(run: dict[str, Any]) -> str:
             f"answerable {'/'.join(str(matches['answerable'][k]) for k in REFUSAL_KINDS)}, "
             f"unanswerable {'/'.join(str(matches['unanswerable'][k]) for k in REFUSAL_KINDS)}"
         )
+    lines += shown_lines(metrics)
     if metrics.get("p50_latency_ms") is not None:
         lines.append(
             f"  latency            p50 {metrics['p50_latency_ms']} ms, "

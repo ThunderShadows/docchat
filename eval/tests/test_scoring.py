@@ -8,6 +8,7 @@ from pathlib import Path
 import pytest
 from scoring import (
     QuestionResult,
+    card_shown,
     cites_document,
     is_hit,
     is_no_answer,
@@ -20,6 +21,7 @@ from scoring import (
     reciprocal_rank,
     refusal_kind,
     score_question,
+    shown_lines,
     stability,
     summarize,
 )
@@ -801,3 +803,125 @@ def test_total_errors_counts_answerable_and_unanswerable_errors() -> None:
     assert (m["answerable_errors"], m["unanswerable_errors"]) == (1, 1)
     assert m["total_errors"] == 2 and m["errors"] == m["total_errors"]
     assert summarize([result(id=1)])["total_errors"] == 0
+
+
+def shown_result(
+    number: int,
+    *,
+    answerable: bool,
+    refusal: str | None,
+    sources_shown: int | None,
+    no_answer: bool | None,
+    error: bool = False,
+    generated: bool = True,
+) -> QuestionResult:
+    return QuestionResult(
+        id=number,
+        hit=answerable,
+        evidence_found=answerable,
+        must_include_ok=answerable and refusal is None,
+        idk=False,
+        faithful=None,
+        error=error,
+        answerable=answerable,
+        unanswerable_type=None if answerable else "out_of_corpus",
+        refusal=refusal,
+        generated=generated,
+        sources_shown=sources_shown,
+        no_answer=no_answer,
+    )
+
+
+def test_the_card_is_shown_for_no_sources_or_the_no_answer_flag() -> None:
+    assert card_shown(0, False) and card_shown(0, None)
+    assert card_shown(3, True)
+    assert not card_shown(3, False) and not card_shown(3, None)
+
+
+def test_a_run_without_event_data_has_no_shown_metrics() -> None:
+    results = [
+        shown_result(
+            1, answerable=False, refusal="phrase", sources_shown=None, no_answer=None
+        )
+    ]
+    metrics = summarize(results)
+    assert not any(key.endswith("_shown_as_answers") for key in metrics)
+    assert (
+        "refusals_seen" not in metrics
+        and "answerable_shown_as_no_answer" not in metrics
+    )
+    assert shown_lines(metrics) == []
+
+
+def test_refusals_the_user_would_see_as_answers_are_counted_from_the_event_data() -> (
+    None
+):
+    results = [
+        shown_result(
+            1, answerable=False, refusal="phrase", sources_shown=5, no_answer=False
+        ),
+        shown_result(
+            2, answerable=False, refusal="phrase", sources_shown=5, no_answer=False
+        ),
+        shown_result(
+            3, answerable=False, refusal="message", sources_shown=0, no_answer=True
+        ),
+        shown_result(
+            4, answerable=False, refusal="message", sources_shown=4, no_answer=True
+        ),
+        shown_result(
+            5, answerable=False, refusal=None, sources_shown=5, no_answer=False
+        ),
+        shown_result(
+            6, answerable=True, refusal=None, sources_shown=5, no_answer=False
+        ),
+        shown_result(
+            7, answerable=True, refusal="message", sources_shown=5, no_answer=True
+        ),
+    ]
+    metrics = summarize(results)
+    assert metrics["refusals_seen"] == 4
+    assert metrics["refusals_shown_as_answers"] == 2
+    assert metrics["refusals_shown_as_card"] == 2
+    assert metrics["refusals_shown_as_answers_rate"] == 0.5
+    assert metrics["answerable_shown_as_no_answer"] == 1
+    lines = shown_lines(metrics)
+    assert "refusals shown as answers with sources  2 of 4" in lines[0]
+    assert lines[1].endswith("  1")
+
+
+def test_errored_and_not_generated_questions_are_left_out_of_the_shown_metrics() -> (
+    None
+):
+    results = [
+        shown_result(
+            1,
+            answerable=False,
+            refusal="phrase",
+            sources_shown=5,
+            no_answer=False,
+            error=True,
+        ),
+        shown_result(
+            2,
+            answerable=False,
+            refusal=None,
+            sources_shown=5,
+            no_answer=None,
+            generated=False,
+        ),
+        shown_result(
+            3, answerable=False, refusal="phrase", sources_shown=5, no_answer=False
+        ),
+    ]
+    metrics = summarize(results)
+    assert metrics["refusals_seen"] == 1 and metrics["refusals_shown_as_answers"] == 1
+
+
+def test_no_refusals_gives_no_rate_not_a_division_by_zero() -> None:
+    results = [
+        shown_result(1, answerable=True, refusal=None, sources_shown=5, no_answer=False)
+    ]
+    metrics = summarize(results)
+    assert metrics["refusals_seen"] == 0
+    assert metrics["refusals_shown_as_answers_rate"] is None

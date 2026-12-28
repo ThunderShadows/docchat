@@ -83,6 +83,14 @@ class QuestionResult:
     reciprocal_rank: float | None = None
     ndcg: float | None = None
     latency_ms: int | None = None
+    sources_shown: int | None = None
+    no_answer: bool | None = None
+
+
+def card_shown(sources_shown: int, no_answer: bool | None) -> bool:
+    """True when the user sees the "I don't know" card, not an answer: the app sent no
+    sources, or its final event said the answer is the fixed message (ADR 0037)."""
+    return sources_shown == 0 or no_answer is True
 
 
 def normalize(text: str) -> str:
@@ -225,9 +233,15 @@ def score_question(
     error: bool = False,
     relevant_total: int | None = None,
     latency_ms: int | None = None,
+    sources_shown: int | None = None,
+    no_answer: bool | None = None,
 ) -> QuestionResult:
     """Score one question. `answer` may be '' (and `judge_reply` None) if the call failed,
-    and None in a retrieval-only run, where no answer is generated at all."""
+    and None in a retrieval-only run, where no answer is generated at all.
+
+    `sources_shown` and `no_answer` are what the app's event stream told the user (how many
+    sources it sent, and the `no_answer` flag of the final event). They only feed the
+    "shown as" metrics; when they are None those metrics are left out."""
     generated = answer is not None
     text = answer or ""
     answerable = question.get("answerable", True)
@@ -256,6 +270,8 @@ def score_question(
             correction_uncited=uncited,
             generated=generated,
             latency_ms=latency_ms,
+            sources_shown=sources_shown,
+            no_answer=no_answer,
         )
 
     hit, evidence_found = is_hit(hits, question)
@@ -283,6 +299,8 @@ def score_question(
         reciprocal_rank=reciprocal_rank(hits, question),
         ndcg=ndcg,
         latency_ms=latency_ms,
+        sources_shown=sources_shown,
+        no_answer=no_answer,
     )
 
 
@@ -338,6 +356,60 @@ def _unanswerable_block(
     }
 
 
+def _shown_block(results: Sequence[QuestionResult]) -> dict[str, Any]:
+    """What the user would see, from the app's own event stream (ADR 0037).
+
+    `refusals_shown_as_answers` counts refusals (the fixed message or the model's own
+    words) that still reached the user as an ordinary answer with sources, which is what
+    the exact-message prompt and the `no_answer` flag are meant to remove.
+    `answerable_shown_as_no_answer` counts answerable questions the user would have seen
+    the "I don't know" card for. Both leave errored and retrieval-only questions out. The
+    block is empty when no result carries the event data, so run files from before it
+    existed keep their metrics exactly.
+    """
+    seen = [
+        r
+        for r in results
+        if r.sources_shown is not None and r.generated and not r.error
+    ]
+    if not any(r.sources_shown is not None for r in results):
+        return {}
+    refused = [r for r in seen if not r.answerable and r.refusal is not None]
+    as_answer = [
+        r for r in refused if not card_shown(r.sources_shown or 0, r.no_answer)
+    ]
+    hidden = [
+        r
+        for r in seen
+        if r.answerable and card_shown(r.sources_shown or 0, r.no_answer)
+    ]
+    return {
+        "refusals_seen": len(refused),
+        "refusals_shown_as_answers": len(as_answer),
+        "refusals_shown_as_card": len(refused) - len(as_answer),
+        "refusals_shown_as_answers_rate": _rate(len(as_answer), len(refused)),
+        "answerable_shown_as_no_answer": len(hidden),
+    }
+
+
+def shown_lines(metrics: Mapping[str, Any]) -> list[str]:
+    """The printed form of the "shown as" metrics, empty when the run did not record them."""
+    if "refusals_seen" not in metrics:
+        return []
+    seen = metrics["refusals_seen"]
+    return [
+        (
+            "  refusals shown as answers with sources  "
+            f"{metrics['refusals_shown_as_answers']} of {seen}  "
+            f'(the "I don\'t know" card was shown for {metrics["refusals_shown_as_card"]})'
+        ),
+        (
+            '  answerable questions that showed the "I don\'t know" card  '
+            f"{metrics['answerable_shown_as_no_answer']}"
+        ),
+    ]
+
+
 def summarize(results: Sequence[QuestionResult]) -> dict[str, Any]:
     """The metrics block of a run file: counts always, rates as fractions or None.
 
@@ -391,6 +463,7 @@ def summarize(results: Sequence[QuestionResult]) -> dict[str, Any]:
             "unanswerable": _refusal_matches([r for r in unanswerable if not r.error]),
         },
         **_unanswerable_block(unanswerable),
+        **_shown_block(results),
         "p50_latency_ms": percentile(latencies, 50),
         "p95_latency_ms": percentile(latencies, 95),
     }
