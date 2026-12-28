@@ -2196,3 +2196,16 @@ def test_score_audit_reports_the_judge_against_the_labels(tmp_path: Path) -> Non
     text = "\n".join(lines)
     assert "3 of 4 items labelled" in text and "TPR         1.00" in text
     assert "TNR         0.50" in text and "1 item(s) have no label" in text
+
+
+def test_the_progress_line_shows_no_must_include_verdict_when_nothing_was_generated() -> (
+    None
+):
+    from scoring import QuestionResult
+
+    retrieved = QuestionResult(7, True, False, False, False, None, generated=False)
+    answered = QuestionResult(8, True, True, True, False, "yes", generated=True)
+    missed = QuestionResult(9, True, True, False, False, "yes", generated=True)
+    assert "hit=Y must=- " in run_eval._progress_line(1, 3, retrieved)
+    assert "must=Y " in run_eval._progress_line(2, 3, answered)
+    assert "must=N " in run_eval._progress_line(3, 3, missed)

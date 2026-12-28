@@ -885,7 +885,8 @@ def _progress_line(position: int, total: int, result: QuestionResult) -> str:
         kind = result.unanswerable_type
         return f"[{position:>2}/{total}] question {result.id}: {kind} {outcome}{note}"
     verdict = result.faithful or (result.refusal or ("idk" if result.idk else "-"))
-    flags = f"hit={'Y' if result.hit else 'N'} must={'Y' if result.must_include_ok else 'N'}"
+    must = "-" if not result.generated else "Y" if result.must_include_ok else "N"
+    flags = f"hit={'Y' if result.hit else 'N'} must={must}"
     return f"[{position:>2}/{total}] question {result.id}: {flags} faithful={verdict}{note}"
 
 
