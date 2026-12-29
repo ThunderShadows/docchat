@@ -1357,6 +1357,7 @@ def main(
             retrieval_only=args.retrieval_only,
             label=label,
             golden_file=golden.name,
+            golden_questions=golden.questions,
         )
         enforce_cap(plan, args.max_calls)
     except SafetyError as error:
