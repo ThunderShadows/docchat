@@ -152,7 +152,11 @@ def _checked_min_score(min_score: float | None) -> float:
 
 
 def build_eval_settings(
-    base: Settings, chunk_size: int, min_score: float | None = None
+    base: Settings,
+    chunk_size: int,
+    min_score: float | None = None,
+    *,
+    retrieval_mode: str = "vector",
 ) -> Settings:
     """Settings for one run. `base` supplies the secrets and model names; the rest is forced.
 
@@ -167,6 +171,8 @@ def build_eval_settings(
             f"chunk size {chunk_size} is not allowed (size/overlap: {allowed})"
         )
     score = _checked_min_score(min_score)
+    if retrieval_mode not in ("vector", "hybrid"):
+        raise SafetyError("retrieval mode must be vector or hybrid")
     if not base.gemini_api_key.strip():
         raise SafetyError(
             "GEMINI_API_KEY is required: the evaluation uses real embeddings"
@@ -179,6 +185,9 @@ def build_eval_settings(
         "chunk_overlap": ALLOWED_CHUNKING[chunk_size],
         "retrieval_k": RETRIEVAL_K,
         "retrieval_min_score": score,
+        "retrieval_mode": retrieval_mode,
+        "hybrid_candidates": Settings.model_fields["hybrid_candidates"].default,
+        "rrf_k": Settings.model_fields["rrf_k"].default,
         "llm": "chain",
         "llm_chain": "gemini",
         "grok_api_key": "",
@@ -277,6 +286,10 @@ class Plan:
     answerable: int | None = None
     runs: int = 1
     retrieval_only: bool = False
+    retrieval_mode: str = "vector"
+    hybrid_candidates: int = 20
+    rrf_k: int = 60
+    golden_file: str = "golden.jsonl"
 
     @property
     def answerable_questions(self) -> int:
@@ -360,6 +373,7 @@ def plan_run(
     runs: int = 1,
     retrieval_only: bool = False,
     label: str | None = None,
+    golden_file: str = "golden.jsonl",
 ) -> Plan:
     """Exact counts from chunking the documents locally. Refuses settings that are not an eval's.
 
@@ -425,6 +439,10 @@ def plan_run(
         answerable=answerable,
         runs=runs,
         retrieval_only=retrieval_only,
+        retrieval_mode=settings.retrieval_mode,
+        hybrid_candidates=settings.hybrid_candidates,
+        rrf_k=settings.rrf_k,
+        golden_file=golden_file,
     )
 
 
@@ -438,6 +456,15 @@ def enforce_cap(plan: Plan, max_calls: int = DEFAULT_MAX_CALLS) -> None:
         )
 
 
+def _hybrid_text(plan: Plan) -> str:
+    if plan.retrieval_mode != "hybrid":
+        return ""
+    return (
+        f", hybrid: {plan.hybrid_candidates} vector + {plan.hybrid_candidates} "
+        f"full-text candidates, RRF k={plan.rrf_k}, raw-cosine filter before the cut"
+    )
+
+
 def _mode_lines(plan: Plan) -> list[str]:
     if not plan.detailed:
         return []
@@ -446,13 +473,18 @@ def _mode_lines(plan: Plan) -> list[str]:
     else:
         passes = "1 pass" if plan.runs == 1 else f"{plan.runs} passes"
         mode = f"full run, {passes} over the questions"
-    return [
+    lines = [
         f"  mode            {mode}",
         (
             f"  questions       {plan.questions} ({plan.answerable_questions} answerable, "
             f"{plan.unanswerable_questions} unanswerable)"
         ),
     ]
+    if plan.golden_file != "golden.jsonl":
+        lines.append(
+            f"  question file   {plan.golden_file} (never gated, never last_run.json)"
+        )
+    return lines
 
 
 def _call_lines(plan: Plan) -> list[str]:
@@ -489,7 +521,8 @@ def format_plan(plan: Plan) -> str:
         f"  chat model      {plan.chat_model}  (Gemini only, the app's own answer path)",
         f"  judge model     {plan.judge_model}  (temperature 0)",
         f"  chunking        {plan.chunk_size} characters, overlap {plan.chunk_overlap}",
-        f"  retrieval       top {plan.k}, minimum score {plan.min_score}",
+        f"  retrieval       top {plan.k}, minimum score {plan.min_score}"
+        + _hybrid_text(plan),
         *_mode_lines(plan),
         "",
         "  documents",

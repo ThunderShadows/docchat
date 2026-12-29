@@ -94,10 +94,10 @@ from app.llm import (
     get_llm,
 )
 from app.prompts import format_sources
-from app.retrieval import retrieve
+from app.retrieval import RetrievalMode, retrieve
 
 EVAL_DIR = Path(__file__).resolve().parent
-MIGRATION = EVAL_DIR.parent / "backend" / "migrations" / "001_init.sql"
+MIGRATIONS_DIR = EVAL_DIR.parent / "backend" / "migrations"
 GOLDEN_PATH = EVAL_DIR / "golden.jsonl"
 RUNS_DIR = EVAL_DIR / "runs"
 LAST_RUN_PATH = EVAL_DIR / "last_run.json"
@@ -465,12 +465,15 @@ def load_golden(path: Path = GOLDEN_PATH, document_names: Sequence[str] = ()) ->
     return Golden(path.name, hashlib.sha256(data).hexdigest(), questions)
 
 
-def reset_schema(conn: Any, migration: Path = MIGRATION) -> None:
-    """Empty docchat_eval and apply the app's migration. Refuses any other database."""
+def reset_schema(conn: Any, migrations: Sequence[Path] | None = None) -> None:
+    """Empty docchat_eval and apply every migration in order. Refuses any other database."""
     assert_eval_connection(conn)
     conn.execute("DROP SCHEMA public CASCADE")
     conn.execute("CREATE SCHEMA public")
-    conn.execute(migration.read_text())
+    for migration in (
+        sorted(MIGRATIONS_DIR.glob("*.sql")) if migrations is None else migrations
+    ):
+        conn.execute(migration.read_text())
     register_vector(conn)
 
 
@@ -494,13 +497,32 @@ def _parse_event(text: str) -> tuple[str, dict[str, Any]]:
 
 
 def ask_through_app(
-    conn: Any, embedder: Embedder, llm: Llm, question: str, k: int, min_score: float
+    conn: Any,
+    embedder: Embedder,
+    llm: Llm,
+    question: str,
+    k: int,
+    min_score: float,
+    *,
+    mode: RetrievalMode = "vector",
+    candidates: int = 20,
+    rrf_k: int = 60,
 ) -> AppAnswer:
     """Answer one question with the app's own `start_ask`, and read its event stream.
 
     A 429 is raised (the caller stops the run). Other failures come back as `error`.
     """
-    stream = start_ask(conn, embedder, llm, question, k, min_score)
+    stream = start_ask(
+        conn,
+        embedder,
+        llm,
+        question,
+        k,
+        min_score,
+        mode=mode,
+        candidates=candidates,
+        rrf_k=rrf_k,
+    )
     tokens: list[str] = []
     latency_ms: int | None = None
     error: str | None = None
@@ -531,13 +553,16 @@ class RunOutcome:
 
 
 def _retrieved_entry(hit: Any, min_score: float) -> dict[str, Any]:
-    return {
+    entry = {
         "document": hit.filename,
         "page": hit.page,
         "score": round(hit.score, SCORE_DECIMALS),
         "kept": hit.score >= min_score,
         "snippet": hit.text[:SNIPPET_CHARS],
     }
+    if getattr(hit, "rrf_score", None) is not None:
+        entry["rrf_score"] = round(hit.rrf_score, 6)
+    return entry
 
 
 @dataclass
@@ -660,6 +685,7 @@ def run_evaluation(
     started = now()
     run_id = f"{started:%Y%m%dT%H%M%SZ}-{plan.label}"
     k, min_score = settings.retrieval_k, settings.retrieval_min_score
+    hybrid = settings.retrieval_mode == "hybrid"
     cached = CountingEmbedder(embedder)
     stopped: dict[str, Any] | None = None
     ingested: list[dict[str, Any]] = []
@@ -777,7 +803,14 @@ def run_evaluation(
                 try:
                     with time_limit(question_timeout):
                         everything = retrieve(
-                            conn, cached, question["q"], k=k, min_score=None
+                            conn,
+                            cached,
+                            question["q"],
+                            k=k,
+                            min_score=min_score if hybrid else None,
+                            mode=settings.retrieval_mode,
+                            candidates=settings.hybrid_candidates,
+                            rrf_k=settings.rrf_k,
                         )
                         kept = [hit for hit in everything if hit.score >= min_score]
                         record["retrieved"] = [
@@ -800,6 +833,9 @@ def run_evaluation(
                                     question["q"],
                                     k,
                                     min_score,
+                                    mode=settings.retrieval_mode,
+                                    candidates=settings.hybrid_candidates,
+                                    rrf_k=settings.rrf_k,
                                 ),
                                 current.counts,
                                 "answers",
@@ -890,7 +926,12 @@ def run_evaluation(
     complete = stopped is None
     run = snapshot(complete, stopped, finished=True)
     errors = sum(r.error for p in passes for r in p.results)
-    clean = complete and errors == 0 and not retrieval_only
+    clean = (
+        complete
+        and errors == 0
+        and not retrieval_only
+        and golden.name == GOLDEN_PATH.name
+    )
     path = write_run(run, runs_dir, last_run_path if clean else None)
     return RunOutcome(run, path, complete, clean)
 
@@ -905,6 +946,9 @@ def _settings_block(
         "chunk_overlap": settings.chunk_overlap,
         "retrieval_k": settings.retrieval_k,
         "retrieval_min_score": settings.retrieval_min_score,
+        "retrieval_mode": settings.retrieval_mode,
+        "hybrid_candidates": settings.hybrid_candidates,
+        "rrf_k": settings.rrf_k,
         "embedding_model": settings.embedding_model,
         "embedding_dim": settings.embedding_dim,
         "answer_model": None if plan.retrieval_only else settings.gemini_chat_model,
@@ -1053,6 +1097,18 @@ def build_parser() -> argparse.ArgumentParser:
     )
     parser.add_argument(
         "--runs", type=int, default=1, help="ask the questions this many times"
+    )
+    parser.add_argument(
+        "--retrieval-mode",
+        choices=("vector", "hybrid"),
+        default="vector",
+        help="vector (default) or hybrid: vector + full-text search fused with RRF",
+    )
+    parser.add_argument(
+        "--golden",
+        type=Path,
+        default=None,
+        help="another question file; such a run never replaces last_run.json",
     )
     parser.add_argument(
         "--label",
@@ -1279,9 +1335,14 @@ def main(
         return 1
     try:
         base = base_settings or Settings()
-        settings = build_eval_settings(base, args.chunk_size, args.min_score)
+        settings = build_eval_settings(
+            base, args.chunk_size, args.min_score, retrieval_mode=args.retrieval_mode
+        )
         documents = documents_loader()
-        golden = load_golden(golden_path, [d.name for d in documents])
+        golden = load_golden(
+            args.golden if args.golden is not None else golden_path,
+            [d.name for d in documents],
+        )
         label = args.label
         if label is None and args.retrieval_only:
             label = f"chunk{args.chunk_size}-retrieval"
@@ -1295,6 +1356,7 @@ def main(
             runs=args.runs,
             retrieval_only=args.retrieval_only,
             label=label,
+            golden_file=golden.name,
         )
         enforce_cap(plan, args.max_calls)
     except SafetyError as error:
