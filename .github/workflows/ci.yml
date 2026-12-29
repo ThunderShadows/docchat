@@ -55,6 +55,10 @@ jobs:
 
       - name: Apply the migration to the empty database
         run: psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f migrations/001_init.sql
+      - name: Apply the hybrid-search migration twice (it must be safe to repeat)
+        run: |
+          psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f migrations/002_hybrid_search.sql
+          psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f migrations/002_hybrid_search.sql
 
       - name: Lint
         run: ruff check .
