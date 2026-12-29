@@ -147,6 +147,9 @@ def ask(
             body.question,
             settings.retrieval_k,
             settings.retrieval_min_score,
+            mode=settings.retrieval_mode,
+            candidates=settings.hybrid_candidates,
+            rrf_k=settings.rrf_k,
         )
     except EmbeddingRateLimitError as exc:
         raise HTTPException(429, str(exc)) from exc

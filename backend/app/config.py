@@ -28,6 +28,9 @@ class Settings(BaseSettings):
     chunk_overlap: int = 100
     retrieval_k: int = Field(default=5, ge=1)
     retrieval_min_score: float | None = 0.55
+    retrieval_mode: Literal["vector", "hybrid"] = "vector"
+    hybrid_candidates: int = Field(default=20, ge=1)
+    rrf_k: int = Field(default=60, ge=1)
 
     llm: Literal["chain", "fake"] = "chain"
     llm_chain: str = "grok,gemini"
