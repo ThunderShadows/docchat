@@ -147,3 +147,39 @@ def test_the_command_refuses_a_retrieval_only_run_and_a_missing_file(
     assert rescore.main([str(path), "--rule", "widened"]) == 1
     assert "only a full run" in capsys.readouterr().err
     assert rescore.main([str(tmp_path / "none.json"), "--rule", "widened"]) == 1
+
+
+@pytest.mark.skipif(len(BASELINE) != 1, reason="the committed baseline run is not here")
+def test_the_before_number_for_the_committed_baseline_is_14_of_16() -> None:
+    run = load(BASELINE[0])
+    metrics = rescore.rescore_run(run, GOLDEN, "widened", view=True)
+    assert metrics["refusals_seen"] == 16
+    assert metrics["refusals_shown_as_answers"] == 14
+    assert metrics["refusals_shown_as_card"] == 2
+    assert metrics["answerable_shown_as_no_answer"] == 0
+    assert "refusals_seen" not in rescore.rescore_run(run, GOLDEN, "widened")
+
+
+@pytest.mark.skipif(len(BASELINE) != 1, reason="the committed baseline run is not here")
+def test_the_command_prints_the_shown_line_only_when_asked(
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    assert rescore.main([str(BASELINE[0]), "--rule", "widened"]) == 0
+    assert "shown as answers" not in capsys.readouterr().out
+    assert rescore.main([str(BASELINE[0]), "--rule", "widened", "--shown"]) == 0
+    assert "refusals shown as answers with sources  14 of 16" in capsys.readouterr().out
+
+
+def test_a_run_that_stored_what_the_user_saw_keeps_those_values_under_view() -> None:
+    run, golden = synthetic_run("I could not find that in the provided documents.")
+    record = run["questions"][0]
+    record["retrieved"] = [
+        {"document": "a.txt", "page": 1, "score": 0.8, "kept": True, "snippet": "x"}
+    ]
+    record["sources_shown"], record["no_answer"] = 0, True
+    plain = rescore.rescore_run(run, golden, "widened")
+    assert plain["refusals_shown_as_answers"] == 0 and plain["refusals_seen"] == 1
+    assert rescore.rescore_run(run, golden, "widened", view=True) == plain
+    del record["sources_shown"], record["no_answer"]
+    derived = rescore.rescore_run(run, golden, "widened", view=True)
+    assert derived["refusals_shown_as_answers"] == 1

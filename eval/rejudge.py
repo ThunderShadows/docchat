@@ -81,6 +81,8 @@ def result_from_record(record: Mapping[str, Any]) -> QuestionResult:
         reciprocal_rank=record.get("reciprocal_rank"),
         ndcg=record.get("ndcg"),
         latency_ms=record.get("latency_ms"),
+        sources_shown=record.get("sources_shown"),
+        no_answer=record.get("no_answer"),
     )
 
 

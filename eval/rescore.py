@@ -16,6 +16,7 @@ was made with, a warning says so: the run is then scored against questions it wa
 from __future__ import annotations
 
 import argparse
+import dataclasses
 import hashlib
 import json
 import re
@@ -29,7 +30,7 @@ from typing import Any
 import _backend_path  # noqa: F401  (side effect: backend/ on sys.path)
 import scoring
 from rejudge import result_from_record
-from scoring import QuestionResult, score_question, summarize
+from scoring import QuestionResult, score_question, shown_lines, summarize
 
 GOLDEN_PATH = Path(__file__).resolve().parent / "golden.jsonl"
 STRICT_PATTERN = re.compile(r"could not find it in the documents", re.IGNORECASE)
@@ -76,21 +77,44 @@ def _rescored(record: Mapping[str, Any], question: Mapping[str, Any]) -> Questio
         record.get("answer"),
         error=bool(record.get("error")),
         latency_ms=record.get("latency_ms"),
+        sources_shown=record.get("sources_shown"),
+        no_answer=record.get("no_answer"),
+    )
+
+
+def _with_view(result: QuestionResult, record: Mapping[str, Any]) -> QuestionResult:
+    """Fill in what the user saw when the run did not record it: the number of sources the
+    app sent (the kept ones) and no `no_answer` flag, because the app that made the run did
+    not send one. The stored values win when the run has them."""
+    kept = sum(1 for hit in record.get("retrieved", []) if hit.get("kept"))
+    return dataclasses.replace(
+        result,
+        sources_shown=result.sources_shown
+        if result.sources_shown is not None
+        else kept,
+        no_answer=result.no_answer if result.no_answer is not None else False,
     )
 
 
 def rescore_run(
-    run: Mapping[str, Any], golden: Mapping[int, Mapping[str, Any]], rule: str
+    run: Mapping[str, Any],
+    golden: Mapping[int, Mapping[str, Any]],
+    rule: str,
+    view: bool = False,
 ) -> dict[str, Any]:
-    """The run's metrics with the unanswerable questions scored again under `rule`."""
+    """The run's metrics with the unanswerable questions scored again under `rule`.
+
+    With `view`, the "shown as" metrics are added even for a run made before they were
+    recorded, using what the app of that time would have shown the user."""
     results = []
     with refusal_rule(rule):
         for record in run["questions"]:
             question = golden[record["id"]]
             if question.get("answerable", True):
-                results.append(result_from_record(record))
+                result = result_from_record(record)
             else:
-                results.append(_rescored(record, question))
+                result = _rescored(record, question)
+            results.append(_with_view(result, record) if view else result)
     return summarize(results)
 
 
@@ -128,6 +152,7 @@ def format_rescore(
         "  matched by message/phrase/threshold: "
         f"{found['message']}/{found['phrase']}/{found['threshold']}"
     )
+    lines += shown_lines(metrics)
     return "\n".join(lines)
 
 
@@ -136,6 +161,11 @@ def build_parser() -> argparse.ArgumentParser:
     parser.add_argument("run_file", type=Path)
     parser.add_argument("--rule", choices=RULES, required=True)
     parser.add_argument("--golden", type=Path, default=GOLDEN_PATH)
+    parser.add_argument(
+        "--shown",
+        action="store_true",
+        help="also count refusals the user would have seen as answers with sources",
+    )
     return parser
 
 
@@ -146,7 +176,7 @@ def main(argv: Sequence[str] | None = None) -> int:
         golden = load_golden(args.golden)
         if run["settings"].get("mode") != "full":
             raise ValueError("only a full run has answers to score again")
-        metrics = rescore_run(run, golden, args.rule)
+        metrics = rescore_run(run, golden, args.rule, view=args.shown)
     except (OSError, ValueError, KeyError) as error:
         print(f"Cannot rescore: {error}", file=sys.stderr)
         return 1

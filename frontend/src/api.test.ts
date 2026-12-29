@@ -312,7 +312,7 @@ describe('askStream', () => {
       { type: 'sources', sources: [SOURCE] },
       { type: 'token', token: 'Hi ' },
       { type: 'token', token: 'there' },
-      { type: 'done', queryId: 3, latencyMs: 12, topScore: 0.9 },
+      { type: 'done', queryId: 3, latencyMs: 12, topScore: 0.9, noAnswer: false },
     ])
     const { url, init, headers } = lastCall()
     expect(url).toBe(`${BASE}/api/ask`)
@@ -372,7 +372,34 @@ describe('toAskEvent', () => {
         event: 'done',
         data: '{"query_id": 2, "latency_ms": 5, "top_score": null}',
       }),
-    ).toEqual({ type: 'done', queryId: 2, latencyMs: 5, topScore: null })
+    ).toEqual({
+      type: 'done',
+      queryId: 2,
+      latencyMs: 5,
+      topScore: null,
+      noAnswer: false,
+    })
     expect(toAskEvent({ event: 'message', data: 'not json' })).toBeNull()
+  })
+
+  it('reads no_answer from a done event, and treats a missing field as false', () => {
+    expect(
+      toAskEvent({
+        event: 'done',
+        data: '{"query_id": 2, "latency_ms": 5, "top_score": 0.7, "no_answer": true}',
+      }),
+    ).toMatchObject({ type: 'done', noAnswer: true })
+    expect(
+      toAskEvent({
+        event: 'done',
+        data: '{"query_id": 2, "latency_ms": 5, "top_score": 0.7}',
+      }),
+    ).toMatchObject({ type: 'done', noAnswer: false })
+    expect(
+      toAskEvent({
+        event: 'done',
+        data: '{"query_id": 2, "latency_ms": 5, "top_score": 0.7, "no_answer": "yes"}',
+      }),
+    ).toMatchObject({ noAnswer: false })
   })
 })

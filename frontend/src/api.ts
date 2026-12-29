@@ -45,7 +45,14 @@ export interface Stats {
 export type AskEvent =
   | { type: 'sources'; sources: Source[] }
   | { type: 'token'; token: string }
-  | { type: 'done'; queryId: number; latencyMs: number; topScore: number | null }
+  | {
+      type: 'done'
+      queryId: number
+      latencyMs: number
+      topScore: number | null
+      /** The finished answer is the fixed "I don't know" message (ADR 0037). */
+      noAnswer: boolean
+    }
   | { type: 'error'; message: string }
 
 export class ApiError extends Error {
@@ -210,6 +217,7 @@ export function toAskEvent(event: SseEvent): AskEvent | null {
         queryId: data.query_id,
         latencyMs: data.latency_ms,
         topScore: data.top_score,
+        noAnswer: data.no_answer === true,
       }
     default:
       return { type: 'error', message: data.message }

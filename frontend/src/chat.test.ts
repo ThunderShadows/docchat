@@ -66,7 +66,7 @@ describe('chatReducer', () => {
       ev({ type: 'sources', sources: [source(1)] }),
       ev({ type: 'token', token: 'Hi ' }),
       ev({ type: 'token', token: 'there [1]' }),
-      ev({ type: 'done', queryId: 9, latencyMs: 5, topScore: 0.9 }),
+      ev({ type: 'done', queryId: 9, latencyMs: 5, topScore: 0.9, noAnswer: false }),
     ])
 
     expect(m).toMatchObject({
@@ -84,7 +84,7 @@ describe('chatReducer', () => {
 
     const done = chatReducer(
       streaming,
-      ev({ type: 'done', queryId: 1, latencyMs: 1, topScore: null }),
+      ev({ type: 'done', queryId: 1, latencyMs: 1, topScore: null, noAnswer: false }),
     )
     expect(isRunning(done)).toBe(false)
   })
@@ -94,11 +94,62 @@ describe('chatReducer', () => {
       ask,
       ev({ type: 'sources', sources: [] }),
       ev({ type: 'token', token: "I don't know — that isn't covered in your documents." }),
-      ev({ type: 'done', queryId: 2, latencyMs: 3, topScore: null }),
+      ev({ type: 'done', queryId: 2, latencyMs: 3, topScore: null, noAnswer: false }),
     ])
 
     expect(isNoAnswer(m)).toBe(true)
     expect(m.answer).toBe("I don't know — that isn't covered in your documents.")
+  })
+
+  it('shows the "I don\'t know" card and drops the sources when done says no_answer', () => {
+    const message = "I don't know — that isn't covered in your documents."
+    const streaming = run([
+      ask,
+      ev({ type: 'sources', sources: [source(1), source(2)] }),
+      ev({ type: 'token', token: message }),
+    ])
+    expect(streaming[0].sources).toHaveLength(2)
+    expect(isNoAnswer(streaming[0])).toBe(false)
+
+    const [m] = chatReducer(
+      streaming,
+      ev({ type: 'done', queryId: 4, latencyMs: 9, topScore: 0.8, noAnswer: true }),
+    )
+
+    expect(isNoAnswer(m)).toBe(true)
+    expect(m).toMatchObject({ sources: [], answer: message, queryId: 4, noAnswer: true })
+  })
+
+  it('keeps the sources of an answer that is not the no-answer message', () => {
+    const [m] = run([
+      ask,
+      ev({ type: 'sources', sources: [source(1)] }),
+      ev({ type: 'token', token: 'I could not find it in the provided documents.' }),
+      ev({ type: 'done', queryId: 5, latencyMs: 9, topScore: 0.8, noAnswer: false }),
+    ])
+
+    expect(isNoAnswer(m)).toBe(false)
+    expect(m.sources).toEqual([source(1)])
+  })
+
+  it('still shows the card for the zero-sources path even without the flag', () => {
+    const [m] = run([
+      ask,
+      ev({ type: 'sources', sources: [] }),
+      ev({ type: 'done', queryId: 6, latencyMs: 1, topScore: null, noAnswer: false }),
+    ])
+
+    expect(isNoAnswer(m)).toBe(true)
+  })
+
+  it('does not show the card for an errored or stopped answer that had no_answer text', () => {
+    const [errored] = run([
+      ask,
+      ev({ type: 'sources', sources: [source(1)] }),
+      ev({ type: 'error', message: 'x' }),
+    ])
+    expect(isNoAnswer(errored)).toBe(false)
+    expect(errored.noAnswer).toBe(false)
   })
 
   it('does not call it "no answer" while it is still streaming or after an error', () => {
@@ -130,7 +181,7 @@ describe('chatReducer', () => {
 
     const ok = run([
       ask,
-      ev({ type: 'done', queryId: 1, latencyMs: 1, topScore: null }),
+      ev({ type: 'done', queryId: 1, latencyMs: 1, topScore: null, noAnswer: false }),
       { type: 'finish', id: 1 },
     ])
     expect(ok[0].status).toBe('done')
@@ -142,7 +193,7 @@ describe('chatReducer', () => {
 
     const done = run([
       ask,
-      ev({ type: 'done', queryId: 1, latencyMs: 1, topScore: null }),
+      ev({ type: 'done', queryId: 1, latencyMs: 1, topScore: null, noAnswer: false }),
       { type: 'stop', id: 1 },
     ])
     expect(done[0].status).toBe('done')
@@ -172,7 +223,7 @@ describe('chatReducer', () => {
   it('applies a vote at once and rolls back to the previous vote on failure', () => {
     const voted = run([
       ask,
-      ev({ type: 'done', queryId: 1, latencyMs: 1, topScore: 0.8 }),
+      ev({ type: 'done', queryId: 1, latencyMs: 1, topScore: 0.8, noAnswer: false }),
       { type: 'vote', id: 1, thumbs: 1 },
     ])
     expect(voted[0].thumbs).toBe(1)

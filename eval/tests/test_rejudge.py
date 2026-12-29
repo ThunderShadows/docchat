@@ -502,3 +502,17 @@ def test_rescoring_a_real_saved_run_reproduces_its_stored_metrics(path: Path) ->
     if run["settings"].get("mode") != "full" or run.get("extra_runs"):
         pytest.skip("only a single-pass full run can be rebuilt from its records")
     assert rejudge.rescore(run) == run["metrics"]
+
+
+def test_a_run_with_user_view_data_round_trips_through_rescore_and_rejudge() -> None:
+    run = make_run()
+    for record in run["questions"]:
+        record["sources_shown"] = 1
+        record["no_answer"] = False
+    run["metrics"] = rejudge.rescore(run)
+    assert "refusals_seen" in run["metrics"]
+    new = rejudge.build_rejudged_run(
+        run, {2: ("yes", None, 1)}, run_id="r", rejudged_at="t"
+    )
+    assert new["metrics"] == rejudge.rescore(new)
+    assert new["questions"][1]["sources_shown"] == 1

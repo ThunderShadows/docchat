@@ -349,6 +349,8 @@ def test_the_run_file_has_the_agreed_shape(tmp_path: Path, conn: Any) -> None:
         "unanswerable_questions", "unanswerable_errors", "refused", "corrected",
         "corrected_uncited", "refusal_accuracy", "refusal_only_accuracy",
         "fabrication_rate", "refusal_by_type", "p50_latency_ms", "p95_latency_ms",
+        "refusals_seen", "refusals_shown_as_answers", "refusals_shown_as_card",
+        "refusals_shown_as_answers_rate", "answerable_shown_as_no_answer",
     }  # fmt: skip
 
 
@@ -364,8 +366,9 @@ def test_each_question_keeps_what_is_needed_to_audit_it(
         "id", "q", "retrieved", "context", "expected_doc", "expected_page", "answer",
         "judge_raw", "hit", "evidence_found", "must_include_ok", "idk", "faithful", "error",
         "attempts", "latency_ms", "answerable", "refusal", "reciprocal_rank", "ndcg",
-        "relevant_chunks",
+        "relevant_chunks", "sources_shown", "no_answer",
     }  # fmt: skip
+    assert first["sources_shown"] == 1 and first["no_answer"] is False
     assert first["attempts"] == {"answer": 1, "judge": 1}
     assert first["answer"] == "The limit is seventy nine characters [1]."
     assert first["judge_raw"] == "yes." and first["faithful"] == "yes"
@@ -2332,3 +2335,82 @@ def test_a_run_records_a_judge_that_times_out_twice_and_goes_on(
         "judge: JudgeError: judge: ReadTimeout on all 2 tries"
     )
     assert len(run["questions"]) == 3
+
+
+OWN_WORDS = "I could not find the answer in the provided documents."
+EXACT_MESSAGE = "I don't know — that isn't covered in your documents."
+
+
+def run_shown(tmp_path: Path, conn: Any, reply: str) -> dict[str, Any]:
+    return make_run(
+        tmp_path,
+        conn,
+        questions=[FAR, CLOSE],
+        llm=ScriptedLlm(replies={"maximum line length": reply}),
+        plan_options={"answerable": 0},
+    ).run
+
+
+def test_a_refusal_in_the_models_own_words_is_counted_as_shown_with_sources(
+    tmp_path: Path, conn: Any
+) -> None:
+    run = run_shown(tmp_path, conn, OWN_WORDS)
+    far, close = run["questions"]
+    assert far["sources_shown"] == 0 and far["no_answer"] is True
+    assert close["sources_shown"] >= 1 and close["no_answer"] is False
+    metrics = run["metrics"]
+    assert metrics["refusals_seen"] == 2
+    assert metrics["refusals_shown_as_answers"] == 1
+    assert metrics["refusals_shown_as_card"] == 1
+    assert metrics["refusals_shown_as_answers_rate"] == 0.5
+    assert metrics["answerable_shown_as_no_answer"] == 0
+    assert "refusals shown as answers with sources  1 of 2" in run_eval.format_summary(
+        run
+    )
+
+
+def test_the_exact_message_with_sources_is_shown_as_the_card_by_the_final_event(
+    tmp_path: Path, conn: Any
+) -> None:
+    run = run_shown(tmp_path, conn, EXACT_MESSAGE)
+    close = run["questions"][1]
+    assert close["sources_shown"] >= 1 and close["no_answer"] is True
+    assert close["refusal"] == "message"
+    metrics = run["metrics"]
+    assert metrics["refusals_shown_as_answers"] == 0
+    assert metrics["refusals_shown_as_card"] == 2
+    assert metrics["refusals_shown_as_answers_rate"] == 0.0
+
+
+def test_an_answerable_question_that_gets_the_exact_message_is_counted(
+    tmp_path: Path, conn: Any
+) -> None:
+    llm = ScriptedLlm(
+        replies={
+            "maximum line length": EXACT_MESSAGE,
+            "leap seconds": REPLIES["leap seconds"],
+        }
+    )
+    run = make_run(tmp_path, conn, llm=llm).run
+    first, second, third = run["questions"]
+    assert first["no_answer"] is True and first["sources_shown"] >= 1
+    assert second["no_answer"] is False and second["sources_shown"] >= 1
+    assert third["sources_shown"] == 0 and third["no_answer"] is True
+    assert run["metrics"]["answerable_shown_as_no_answer"] == 2
+
+
+def test_a_retrieval_only_run_records_nothing_about_what_the_user_saw(
+    tmp_path: Path, conn: Any
+) -> None:
+    run = make_run(tmp_path, conn, plan_options={"retrieval_only": True}).run
+    assert "refusals_seen" not in run["metrics"]
+    assert all("sources_shown" not in q for q in run["questions"])
+
+
+def test_the_event_stream_reader_reports_what_the_user_saw(
+    tmp_path: Path, conn: Any
+) -> None:
+    run = run_shown(tmp_path, conn, OWN_WORDS)
+    assert run["metrics"]["total_errors"] == 0
+    answer = run_eval.AppAnswer("x", 1, None)
+    assert answer.sources_shown is None and answer.no_answer is None
