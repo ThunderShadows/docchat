@@ -1,0 +1,613 @@
+{
+  "run_id": "20261229T070735Z-vector-keyword-8-v2",
+  "label": "vector-keyword-8-v2",
+  "started_at": "2026-12-29T07:07:35Z",
+  "finished_at": "2026-12-29T07:09:50Z",
+  "complete": true,
+  "stopped": null,
+  "settings": {
+    "mode": "retrieval_only",
+    "runs": 1,
+    "chunk_size": 800,
+    "chunk_overlap": 100,
+    "retrieval_k": 5,
+    "retrieval_min_score": 0.55,
+    "retrieval_mode": "vector",
+    "hybrid_candidates": 20,
+    "rrf_k": 60,
+    "embedding_model": "gemini-embedding-001",
+    "embedding_dim": 768,
+    "answer_model": null,
+    "answer_temperature": "provider default (not set)",
+    "judge_model": null,
+    "judge_temperature": 0,
+    "refusal_rule": "the fixed message, or a sentence matching \"could not find ... in the (provided) documents\"; retrieval-only: nothing at or above the minimum score",
+    "database": "docchat_eval on localhost:5433",
+    "question_timeout_seconds": 120,
+    "ingest_timeout_seconds": 900,
+    "retry_extra_attempts": 2,
+    "retry_wait_seconds": 15,
+    "score_note": "raw cosine similarity (1 - distance); 'kept' = at or above the minimum score"
+  },
+  "dataset": {
+    "file": "golden-keyword-v2.jsonl",
+    "questions": 8,
+    "sha256": "977074253a871df30b749dcd00907e1a3186d797ee0d5dbf33a4979f7d7dff6a",
+    "documents": [
+      {
+        "name": "pep-0008.txt",
+        "sha256": "6028935c6cb2c674d5f4d512c7ba6ce2923713b1c47ce1a78adc690db817fc5d",
+        "chunks": 79
+      },
+      {
+        "name": "rfc3339.pdf",
+        "sha256": "c54aaadd10c8591729a5f8a4ed20c3710a5dccd6b487cc960373e26b502fc9c0",
+        "chunks": 56
+      }
+    ]
+  },
+  "calls": {
+    "query_embeddings": 8,
+    "answers": 0,
+    "judge": 0
+  },
+  "metrics": {
+    "questions": 8,
+    "answerable_questions": 7,
+    "hits": 7,
+    "hit_rate_at_5": 1.0,
+    "mrr_at_5": 0.9285714285714286,
+    "ndcg_at_5": 0.8771916034264489,
+    "evidence_found": 4,
+    "must_include_ok": 0,
+    "must_include_rate": null,
+    "faithful_yes": 0,
+    "faithful_no": 0,
+    "unparsed": 0,
+    "idk": 0,
+    "errors": 0,
+    "answerable_errors": 0,
+    "total_errors": 0,
+    "faithfulness": null,
+    "false_refusals": 0,
+    "false_refusal_rate": 0.0,
+    "refusal_matches": {
+      "answerable": {
+        "message": 0,
+        "phrase": 0,
+        "threshold": 0
+      },
+      "unanswerable": {
+        "message": 0,
+        "phrase": 0,
+        "threshold": 0
+      }
+    },
+    "unanswerable_questions": 1,
+    "unanswerable_errors": 0,
+    "refused": 0,
+    "corrected": 0,
+    "corrected_uncited": 0,
+    "refusal_accuracy": 0.0,
+    "refusal_only_accuracy": 0.0,
+    "fabrication_rate": 1.0,
+    "refusal_by_type": {
+      "out_of_corpus": {
+        "questions": 0,
+        "scored": 0,
+        "refused": 0,
+        "corrected": 0,
+        "refusal_accuracy": null
+      },
+      "near_miss": {
+        "questions": 1,
+        "scored": 1,
+        "refused": 0,
+        "corrected": 0,
+        "refusal_accuracy": 0.0
+      },
+      "false_premise": {
+        "questions": 0,
+        "scored": 0,
+        "refused": 0,
+        "corrected": 0,
+        "refusal_accuracy": null
+      }
+    },
+    "p50_latency_ms": 400,
+    "p95_latency_ms": 510
+  },
+  "questions": [
+    {
+      "id": 101,
+      "q": "Where must module-level dunders such as __all__, __author__ and __version__ be placed relative to the docstring and the import statements?",
+      "retrieved": [
+        {
+          "document": "pep-0008.txt",
+          "page": 1,
+          "score": 0.810529,
+          "kept": true,
+          "snippet": "Module Level Dunder Names\n-------------------------\n\nModule level \"dunders\" (i.e. names with two leading and two trailing\nunderscores) such as ``__all__``, ``__author__``, ``__version__``,\netc. should"
+        },
+        {
+          "document": "pep-0008.txt",
+          "page": 1,
+          "score": 0.707774,
+          "kept": true,
+          "snippet": "# Correct:\n     import os\n     import sys\n\n  .. code-block::\n     :class: bad\n\n     # Wrong:\n     import sys, os\n\n\n  It's okay to say this though:\n\n  .. code-block::\n     :class: good\n\n     # Correct:"
+        },
+        {
+          "document": "pep-0008.txt",
+          "page": 1,
+          "score": 0.692503,
+          "kept": true,
+          "snippet": "Documented interfaces are considered public, unless the documentation\nexplicitly declares them to be provisional or internal interfaces exempt\nfrom the usual backwards compatibility guarantees. All un"
+        },
+        {
+          "document": "pep-0008.txt",
+          "page": 1,
+          "score": 0.672442,
+          "kept": true,
+          "snippet": "- Write docstrings for all public modules, functions, classes, and\n  methods.  Docstrings are not necessary for non-public methods, but\n  you should have a comment that describes what the method does."
+        },
+        {
+          "document": "pep-0008.txt",
+          "page": 1,
+          "score": 0.671473,
+          "kept": true,
+          "snippet": "Inline Comments\n---------------\n\nUse inline comments sparingly.\n\nAn inline comment is a comment on the same line as a statement.\nInline comments should be separated by at least two spaces from the\nsta"
+        }
+      ],
+      "context": "[1] (pep-0008.txt p.1) Module Level Dunder Names\n-------------------------\n\nModule level \"dunders\" (i.e. names with two leading and two trailing\nunderscores) such as ``__all__``, ``__author__``, ``__version__``,\netc. should be placed after the module docstring but before any import\nstatements *except* ``from __future__`` imports.  Python mandates that\nfuture-imports must appear in the module before any other code except\ndocstrings:\n\n.. code-block::\n   :class: good\n\n   \"\"\"This is the example module.\n\n   This module does stuff.\n   \"\"\"\n\n   from __future__ import barry_as_FLUFL\n\n   __all__ = ['a', 'b', 'c']\n   __version__ = '0.1'\n   __author__ = 'Cardinal Biggles'\n\n   import os\n   import sys\n\n\nString Quotes\n=============\n\n[2] (pep-0008.txt p.1) # Correct:\n     import os\n     import sys\n\n  .. code-block::\n     :class: bad\n\n     # Wrong:\n     import sys, os\n\n\n  It's okay to say this though:\n\n  .. code-block::\n     :class: good\n\n     # Correct:\n     from subprocess import Popen, PIPE\n\n- Imports are always put at the top of the file, just after any module\n  comments and docstrings, and before module globals and constants.\n\n  Imports should be grouped in the following order:\n\n  1. Standard library imports.\n  2. Related third party imports.\n  3. Local application/library specific imports.\n\n  You should put a blank line between each group of imports.\n\n[3] (pep-0008.txt p.1) Documented interfaces are considered public, unless the documentation\nexplicitly declares them to be provisional or internal interfaces exempt\nfrom the usual backwards compatibility guarantees. All undocumented\ninterfaces should be assumed to be internal.\n\nTo better support introspection, modules should explicitly declare the\nnames in their public API using the ``__all__`` attribute. Setting\n``__all__`` to an empty list indicates that the module has no public API.\n\nEven with ``__all__`` set appropriately, internal interfaces (packages,\nmodules, classes, functions, attributes or other names) should still be\nprefixed with a single leading underscore.\n\nAn interface is also considered internal if any containing namespace\n(package, module or class) is considered internal.\n\n[4] (pep-0008.txt p.1) - Write docstrings for all public modules, functions, classes, and\n  methods.  Docstrings are not necessary for non-public methods, but\n  you should have a comment that describes what the method does.  This\n  comment should appear after the ``def`` line.\n\n- :pep:`257` describes good docstring conventions.  Note that most\n  importantly, the ``\"\"\"`` that ends a multiline docstring should be\n  on a line by itself:\n\n  .. code-block::\n     :class: good\n\n\n     \"\"\"Return a foobang\n\n     Optional plotz says to frobnicate the bizbaz first.\n     \"\"\"\n\n- For one liner docstrings, please keep the closing ``\"\"\"`` on\n  the same line:\n\n  .. code-block::\n     :class: good\n\n     \"\"\"Return an ex-parrot.\"\"\"\n\n\nNaming Conventions\n==================\n\n[5] (pep-0008.txt p.1) Inline Comments\n---------------\n\nUse inline comments sparingly.\n\nAn inline comment is a comment on the same line as a statement.\nInline comments should be separated by at least two spaces from the\nstatement.  They should start with a # and a single space.\n\nInline comments are unnecessary and in fact distracting if they state\nthe obvious.  Don't do this:\n\n.. code-block::\n   :class: bad\n\n   x = x + 1                 # Increment x\n\nBut sometimes, this is useful:\n\n.. code-block::\n   :class: good\n\n   x = x + 1                 # Compensate for border\n\nDocumentation Strings\n---------------------\n\nConventions for writing good documentation strings\n(a.k.a. \"docstrings\") are immortalized in :pep:`257`.",
+      "answerable": true,
+      "answer": null,
+      "judge_raw": null,
+      "idk": false,
+      "refusal": null,
+      "faithful": null,
+      "error": null,
+      "attempts": {
+        "answer": 0,
+        "judge": 0
+      },
+      "latency_ms": 443,
+      "expected_doc": "pep-0008.txt",
+      "expected_page": null,
+      "hit": true,
+      "evidence_found": true,
+      "must_include_ok": false,
+      "reciprocal_rank": 1.0,
+      "ndcg": 1.0,
+      "relevant_chunks": 1
+    },
+    {
+      "id": 102,
+      "q": "What does PEP 8 say about constants such as MAX_OVERFLOW and TOTAL?",
+      "retrieved": [
+        {
+          "document": "pep-0008.txt",
+          "page": 1,
+          "score": 0.737719,
+          "kept": true,
+          "snippet": "Note: there is some controversy about the use of __names (see below).\n\nConstants\n~~~~~~~~~\n\nConstants are usually defined on a module level and written in all\ncapital letters with underscores separati"
+        },
+        {
+          "document": "pep-0008.txt",
+          "page": 1,
+          "score": 0.691776,
+          "kept": true,
+          "snippet": "Note: When using acronyms in CapWords, capitalize all the\n  letters of the acronym.  Thus HTTPServerError is better than\n  HttpServerError.\n- ``mixedCase`` (differs from CapitalizedWords by initial lo"
+        },
+        {
+          "document": "pep-0008.txt",
+          "page": 1,
+          "score": 0.690249,
+          "kept": true,
+          "snippet": "Global Variable Names\n~~~~~~~~~~~~~~~~~~~~~\n\n(Let's hope that these variables are meant for use inside one module\nonly.)  The conventions are about the same as those for functions.\n\nModules that are d"
+        },
+        {
+          "document": "pep-0008.txt",
+          "page": 1,
+          "score": 0.689693,
+          "kept": true,
+          "snippet": "Descriptive: Naming Styles\n--------------------------\n\nThere are a lot of different naming styles.  It helps to be able to\nrecognize what naming style is being used, independently from what\nthey are u"
+        },
+        {
+          "document": "pep-0008.txt",
+          "page": 1,
+          "score": 0.688089,
+          "kept": true,
+          "snippet": "Type Variable Names\n~~~~~~~~~~~~~~~~~~~\n\nNames of type variables introduced in :pep:`484` should normally use CapWords\npreferring short names: ``T``, ``AnyStr``, ``Num``. It is recommended to add\nsuff"
+        }
+      ],
+      "context": "[1] (pep-0008.txt p.1) Note: there is some controversy about the use of __names (see below).\n\nConstants\n~~~~~~~~~\n\nConstants are usually defined on a module level and written in all\ncapital letters with underscores separating words.  Examples include\n``MAX_OVERFLOW`` and ``TOTAL``.\n\nDesigning for Inheritance\n~~~~~~~~~~~~~~~~~~~~~~~~~\n\nAlways decide whether a class's methods and instance variables\n(collectively: \"attributes\") should be public or non-public.  If in\ndoubt, choose non-public; it's easier to make it public later than to\nmake a public attribute non-public.\n\n[2] (pep-0008.txt p.1) Note: When using acronyms in CapWords, capitalize all the\n  letters of the acronym.  Thus HTTPServerError is better than\n  HttpServerError.\n- ``mixedCase`` (differs from CapitalizedWords by initial lowercase\n  character!)\n- ``Capitalized_Words_With_Underscores`` (ugly!)\n\nThere's also the style of using a short unique prefix to group related\nnames together.  This is not used much in Python, but it is mentioned\nfor completeness.  For example, the ``os.stat()`` function returns a\ntuple whose items traditionally have names like ``st_mode``,\n``st_size``, ``st_mtime`` and so on.  (This is done to emphasize the\ncorrespondence with the fields of the POSIX system call struct, which\nhelps programmers familiar with that.)\n\n[3] (pep-0008.txt p.1) Global Variable Names\n~~~~~~~~~~~~~~~~~~~~~\n\n(Let's hope that these variables are meant for use inside one module\nonly.)  The conventions are about the same as those for functions.\n\nModules that are designed for use via ``from M import *`` should use\nthe ``__all__`` mechanism to prevent exporting globals, or use the\nolder convention of prefixing such globals with an underscore (which\nyou might want to do to indicate these globals are \"module\nnon-public\").\n\nFunction and Variable Names\n~~~~~~~~~~~~~~~~~~~~~~~~~~~\n\nFunction names should be lowercase, with words separated by\nunderscores as necessary to improve readability.\n\nVariable names follow the same convention as function names.\n\n[4] (pep-0008.txt p.1) Descriptive: Naming Styles\n--------------------------\n\nThere are a lot of different naming styles.  It helps to be able to\nrecognize what naming style is being used, independently from what\nthey are used for.\n\nThe following naming styles are commonly distinguished:\n\n- ``b`` (single lowercase letter)\n- ``B`` (single uppercase letter)\n- ``lowercase``\n- ``lower_case_with_underscores``\n- ``UPPERCASE``\n- ``UPPER_CASE_WITH_UNDERSCORES``\n- ``CapitalizedWords`` (or CapWords, or CamelCase -- so named because\n  of the bumpy look of its letters [4]_).  This is also sometimes known\n  as StudlyCaps.\n\n[5] (pep-0008.txt p.1) Type Variable Names\n~~~~~~~~~~~~~~~~~~~\n\nNames of type variables introduced in :pep:`484` should normally use CapWords\npreferring short names: ``T``, ``AnyStr``, ``Num``. It is recommended to add\nsuffixes ``_co`` or ``_contra`` to the variables used to declare covariant\nor contravariant behavior correspondingly:\n\n.. code-block::\n   :class: good\n\n   from typing import TypeVar\n\n   VT_co = TypeVar('VT_co', covariant=True)\n   KT_contra = TypeVar('KT_contra', contravariant=True)\n\nException Names\n~~~~~~~~~~~~~~~\n\nBecause exceptions should be classes, the class naming convention\napplies here.  However, you should use the suffix \"Error\" on your\nexception names (if the exception actually is an error).\n\nGlobal Variable Names\n~~~~~~~~~~~~~~~~~~~~~",
+      "answerable": true,
+      "answer": null,
+      "judge_raw": null,
+      "idk": false,
+      "refusal": null,
+      "faithful": null,
+      "error": null,
+      "attempts": {
+        "answer": 0,
+        "judge": 0
+      },
+      "latency_ms": 410,
+      "expected_doc": "pep-0008.txt",
+      "expected_page": null,
+      "hit": true,
+      "evidence_found": true,
+      "must_include_ok": false,
+      "reciprocal_rank": 1.0,
+      "ndcg": 1.0,
+      "relevant_chunks": 1
+    },
+    {
+      "id": 103,
+      "q": "How should object type comparisons be written according to PEP 8, for example with isinstance(obj, int)?",
+      "retrieved": [
+        {
+          "document": "pep-0008.txt",
+          "page": 1,
+          "score": 0.730662,
+          "kept": true,
+          "snippet": "# Correct:\n     if foo.startswith('bar'):\n\n  .. code-block::\n     :class: bad\n\n     # Wrong:\n     if foo[:3] == 'bar':\n\n- Object type comparisons should always use isinstance() instead of\n  comparing "
+        },
+        {
+          "document": "pep-0008.txt",
+          "page": 1,
+          "score": 0.684423,
+          "kept": true,
+          "snippet": "A style guide is about consistency.  Consistency with this style guide\nis important.  Consistency within a project is more important.\nConsistency within one module or function is the most important.\n\n"
+        },
+        {
+          "document": "pep-0008.txt",
+          "page": 1,
+          "score": 0.680564,
+          "kept": true,
+          "snippet": "- Always surround these binary operators with a single space on either\n  side: assignment (``=``), augmented assignment (``+=``, ``-=``\n  etc.), comparisons (``==``, ``<``, ``>``, ``!=``, ``<=``, ``>="
+        },
+        {
+          "document": "pep-0008.txt",
+          "page": 1,
+          "score": 0.677933,
+          "kept": true,
+          "snippet": ".. code-block::\n     :class: bad\n\n     # Wrong:\n     if len(seq):\n     if not len(seq):\n\n- Don't write string literals that rely on significant trailing\n  whitespace.  Such trailing whitespace is visu"
+        },
+        {
+          "document": "pep-0008.txt",
+          "page": 1,
+          "score": 0.667742,
+          "kept": true,
+          "snippet": "Also, beware of writing ``if x`` when you really mean ``if x is not\n  None`` -- e.g. when testing whether a variable or argument that\n  defaults to None was set to some other value.  The other value m"
+        }
+      ],
+      "context": "[1] (pep-0008.txt p.1) # Correct:\n     if foo.startswith('bar'):\n\n  .. code-block::\n     :class: bad\n\n     # Wrong:\n     if foo[:3] == 'bar':\n\n- Object type comparisons should always use isinstance() instead of\n  comparing types directly:\n\n  .. code-block::\n     :class: good\n\n     # Correct:\n     if isinstance(obj, int):\n\n  .. code-block::\n     :class: bad\n\n     # Wrong:\n     if type(obj) is type(1):\n\n- For sequences, (strings, lists, tuples), use the fact that empty\n  sequences are false:\n\n  .. code-block::\n     :class: good\n\n     # Correct:\n     if not seq:\n     if seq:\n\n  .. code-block::\n     :class: bad\n\n     # Wrong:\n     if len(seq):\n     if not len(seq):\n\n[2] (pep-0008.txt p.1) A style guide is about consistency.  Consistency with this style guide\nis important.  Consistency within a project is more important.\nConsistency within one module or function is the most important.\n\nHowever, know when to be inconsistent -- sometimes style guide\nrecommendations just aren't applicable.  When in doubt, use your best\njudgment.  Look at other examples and decide what looks best.  And\ndon't hesitate to ask!\n\nIn particular: do not break backwards compatibility just to comply with\nthis PEP!\n\nSome other good reasons to ignore a particular guideline:\n\n1. When applying the guideline would make the code less readable, even\n   for someone who is used to reading code that follows this PEP.\n\n[3] (pep-0008.txt p.1) - Always surround these binary operators with a single space on either\n  side: assignment (``=``), augmented assignment (``+=``, ``-=``\n  etc.), comparisons (``==``, ``<``, ``>``, ``!=``, ``<=``, ``>=``, ``in``,\n  ``not in``, ``is``, ``is not``), Booleans (``and``, ``or``, ``not``).\n\n- If operators with different priorities are used, consider adding\n  whitespace around the operators with the lowest priority(ies). Use\n  your own judgment; however, never use more than one space, and\n  always have the same amount of whitespace on both sides of a binary\n  operator:\n\n  .. code-block::\n     :class: good\n\n     # Correct:\n     i = i + 1\n     submitted += 1\n     x = x*2 - 1\n     hypot2 = x*x + y*y\n     c = (a+b) * (a-b)\n\n  .. code-block::\n     :class: bad\n\n[4] (pep-0008.txt p.1) .. code-block::\n     :class: bad\n\n     # Wrong:\n     if len(seq):\n     if not len(seq):\n\n- Don't write string literals that rely on significant trailing\n  whitespace.  Such trailing whitespace is visually indistinguishable\n  and some editors (or more recently, reindent.py) will trim them.\n\n- Don't compare boolean values to True or False using ``==``:\n\n  .. code-block::\n     :class: good\n\n     # Correct:\n     if greeting:\n\n  .. code-block::\n     :class: bad\n\n     # Wrong:\n     if greeting == True:\n\n  Worse:\n\n  .. code-block::\n     :class: bad\n\n     # Wrong:\n     if greeting is True:\n\n[5] (pep-0008.txt p.1) Also, beware of writing ``if x`` when you really mean ``if x is not\n  None`` -- e.g. when testing whether a variable or argument that\n  defaults to None was set to some other value.  The other value might\n  have a type (such as a container) that could be false in a boolean\n  context!\n\n- Use ``is not`` operator rather than ``not ... is``.  While both\n  expressions are functionally identical, the former is more readable\n  and preferred:\n\n  .. code-block::\n     :class: good\n\n     # Correct:\n     if foo is not None:\n\n  .. code-block::\n     :class: bad\n\n     # Wrong:\n     if not foo is None:",
+      "answerable": true,
+      "answer": null,
+      "judge_raw": null,
+      "idk": false,
+      "refusal": null,
+      "faithful": null,
+      "error": null,
+      "attempts": {
+        "answer": 0,
+        "judge": 0
+      },
+      "latency_ms": 510,
+      "expected_doc": "pep-0008.txt",
+      "expected_page": null,
+      "hit": true,
+      "evidence_found": true,
+      "must_include_ok": false,
+      "reciprocal_rank": 1.0,
+      "ndcg": 1.0,
+      "relevant_chunks": 1
+    },
+    {
+      "id": 104,
+      "q": "Why does PEP 8 prefer a def statement over assigning a lambda expression such as f = lambda x: 2*x to an identifier?",
+      "retrieved": [
+        {
+          "document": "pep-0008.txt",
+          "page": 1,
+          "score": 0.758757,
+          "kept": true,
+          "snippet": ".. code-block::\n     :class: bad\n\n     # Wrong:\n     f = lambda x: 2*x\n\n  The first form means that the name of the resulting function object is\n  specifically 'f' instead of the generic '<lambda>'. T"
+        },
+        {
+          "document": "pep-0008.txt",
+          "page": 1,
+          "score": 0.73533,
+          "kept": true,
+          "snippet": ":pep:`207` indicates that reflexivity rules *are* assumed by Python.\n  Thus, the interpreter may swap ``y > x`` with ``x < y``, ``y >= x``\n  with ``x <= y``, and may swap the arguments of ``x == y`` a"
+        },
+        {
+          "document": "pep-0008.txt",
+          "page": 1,
+          "score": 0.651044,
+          "kept": true,
+          "snippet": ".. code-block::\n     :class: good\n\n     # Correct:\n     def complex(real, imag=0.0):\n         return magic(r=real, i=imag)\n\n  .. code-block::\n     :class: bad\n\n     # Wrong:\n     def complex(real, ima"
+        },
+        {
+          "document": "pep-0008.txt",
+          "page": 1,
+          "score": 0.646903,
+          "kept": true,
+          "snippet": "A style guide is about consistency.  Consistency with this style guide\nis important.  Consistency within a project is more important.\nConsistency within one module or function is the most important.\n\n"
+        },
+        {
+          "document": "pep-0008.txt",
+          "page": 1,
+          "score": 0.637952,
+          "kept": true,
+          "snippet": "# Wrong:\n     with conn:\n         do_stuff_in_transaction(conn)\n\n  The latter example doesn't provide any information to indicate that\n  the ``__enter__`` and ``__exit__`` methods are doing something "
+        }
+      ],
+      "context": "[1] (pep-0008.txt p.1) .. code-block::\n     :class: bad\n\n     # Wrong:\n     f = lambda x: 2*x\n\n  The first form means that the name of the resulting function object is\n  specifically 'f' instead of the generic '<lambda>'. This is more\n  useful for tracebacks and string representations in general. The use\n  of the assignment statement eliminates the sole benefit a lambda\n  expression can offer over an explicit def statement (i.e. that it can\n  be embedded inside a larger expression)\n\n- Derive exceptions from ``Exception`` rather than ``BaseException``.\n  Direct inheritance from ``BaseException`` is reserved for exceptions\n  where catching them is almost always the wrong thing to do.\n\n[2] (pep-0008.txt p.1) :pep:`207` indicates that reflexivity rules *are* assumed by Python.\n  Thus, the interpreter may swap ``y > x`` with ``x < y``, ``y >= x``\n  with ``x <= y``, and may swap the arguments of ``x == y`` and ``x !=\n  y``.  The ``sort()`` and ``min()`` operations are guaranteed to use\n  the ``<`` operator and the ``max()`` function uses the ``>``\n  operator.  However, it is best to implement all six operations so\n  that confusion doesn't arise in other contexts.\n\n- Always use a def statement instead of an assignment statement that binds\n  a lambda expression directly to an identifier:\n\n  .. code-block::\n     :class: good\n\n     # Correct:\n     def f(x): return 2*x\n\n  .. code-block::\n     :class: bad\n\n     # Wrong:\n     f = lambda x: 2*x\n\n[3] (pep-0008.txt p.1) .. code-block::\n     :class: good\n\n     # Correct:\n     def complex(real, imag=0.0):\n         return magic(r=real, i=imag)\n\n  .. code-block::\n     :class: bad\n\n     # Wrong:\n     def complex(real, imag = 0.0):\n         return magic(r = real, i = imag)\n\n\n  When combining an argument annotation with a default value, however, do use\n  spaces around the ``=`` sign:\n\n  .. code-block::\n     :class: good\n\n     # Correct:\n     def munge(sep: AnyStr = None): ...\n     def munge(input: AnyStr, sep: AnyStr = None, limit=1000): ...\n\n  .. code-block::\n     :class: bad\n\n     # Wrong:\n     def munge(input: AnyStr=None): ...\n     def munge(input: AnyStr, limit = 1000): ...\n\n- Compound statements (multiple statements on the same line) are\n  generally discouraged:\n\n  .. code-block::\n     :class: good\n\n[4] (pep-0008.txt p.1) A style guide is about consistency.  Consistency with this style guide\nis important.  Consistency within a project is more important.\nConsistency within one module or function is the most important.\n\nHowever, know when to be inconsistent -- sometimes style guide\nrecommendations just aren't applicable.  When in doubt, use your best\njudgment.  Look at other examples and decide what looks best.  And\ndon't hesitate to ask!\n\nIn particular: do not break backwards compatibility just to comply with\nthis PEP!\n\nSome other good reasons to ignore a particular guideline:\n\n1. When applying the guideline would make the code less readable, even\n   for someone who is used to reading code that follows this PEP.\n\n[5] (pep-0008.txt p.1) # Wrong:\n     with conn:\n         do_stuff_in_transaction(conn)\n\n  The latter example doesn't provide any information to indicate that\n  the ``__enter__`` and ``__exit__`` methods are doing something other\n  than closing the connection after a transaction.  Being explicit is\n  important in this case.\n\n- Be consistent in return statements.  Either all return statements in\n  a function should return an expression, or none of them should.  If\n  any return statement returns an expression, any return statements\n  where no value is returned should explicitly state this as ``return\n  None``, and an explicit return statement should be present at the\n  end of the function (if reachable):\n\n  .. code-block::\n     :class: good\n\n     # Correct:",
+      "answerable": true,
+      "answer": null,
+      "judge_raw": null,
+      "idk": false,
+      "refusal": null,
+      "faithful": null,
+      "error": null,
+      "attempts": {
+        "answer": 0,
+        "judge": 0
+      },
+      "latency_ms": 386,
+      "expected_doc": "pep-0008.txt",
+      "expected_page": null,
+      "hit": true,
+      "evidence_found": true,
+      "must_include_ok": false,
+      "reciprocal_rank": 1.0,
+      "ndcg": 1.0,
+      "relevant_chunks": 1
+    },
+    {
+      "id": 105,
+      "q": "What does an offset of \"-00:00\" mean in RFC 3339, and how does it differ from \"Z\" or \"+00:00\"?",
+      "retrieved": [
+        {
+          "document": "rfc3339.pdf",
+          "page": 3,
+          "score": 0.775611,
+          "kept": true,
+          "snippet": "offset of 00:00; often spoken \"Zulu\" from the ICAO\n                  phonetic alphabet representation of the letter \"Z\".\nKlyne, et. al.              Standards Track                     [Page 3]"
+        },
+        {
+          "document": "rfc3339.pdf",
+          "page": 5,
+          "score": 0.769945,
+          "kept": true,
+          "snippet": "from the local time.  For example, 18:50:00-04:00 is the same time as\n   22:50:00Z.  (This example shows negative offsets handled by adding\n   the absolute value of the offset.)\n      NOTE: Following "
+        },
+        {
+          "document": "rfc3339.pdf",
+          "page": 5,
+          "score": 0.730163,
+          "kept": true,
+          "snippet": "semantically from an offset of \"Z\" or \"+00:00\", which imply that UTC\n   is the preferred reference point for the specified time.  RFC2822\n   [IMAIL-UPDATE] describes a similar convention for email.\n4."
+        },
+        {
+          "document": "rfc3339.pdf",
+          "page": 5,
+          "score": 0.721165,
+          "kept": true,
+          "snippet": "RFC 3339       Date and Time on the Internet: Timestamps       July 2002\n4.2. Local Offsets\n   The offset between local time and UTC is often useful information.\n   For example, in electronic mail (RF"
+        },
+        {
+          "document": "rfc3339.pdf",
+          "page": 10,
+          "score": 0.701423,
+          "kept": true,
+          "snippet": "RFC 3339       Date and Time on the Internet: Timestamps       July 2002\n5.8. Examples\n   Here are some examples of Internet date/time format.\n      1985-04-12T23:20:50.52Z\n   This represents 20 minut"
+        }
+      ],
+      "context": "[1] (rfc3339.pdf p.3) offset of 00:00; often spoken \"Zulu\" from the ICAO\n                  phonetic alphabet representation of the letter \"Z\".\nKlyne, et. al.              Standards Track                     [Page 3]\n\n[2] (rfc3339.pdf p.5) from the local time.  For example, 18:50:00-04:00 is the same time as\n   22:50:00Z.  (This example shows negative offsets handled by adding\n   the absolute value of the offset.)\n      NOTE: Following ISO 8601, numeric offsets represent only time\n      zones that differ from UTC by an integral number of minutes.\n      However, many historical time zones differ from UTC by a non-\n      integral number of minutes.  To represent such historical time\n      stamps exactly, applications must convert them to a representable\n      time zone.\n4.3. Unknown Local Offset Convention\n   If the time in UTC is known, but the offset to local time is unknown,\n   this can be represented with an offset of \"-00:00\".  This differs\n   semantically from an offset of \"Z\" or \"+00:00\", which imply that UTC\n\n[3] (rfc3339.pdf p.5) semantically from an offset of \"Z\" or \"+00:00\", which imply that UTC\n   is the preferred reference point for the specified time.  RFC2822\n   [IMAIL-UPDATE] describes a similar convention for email.\n4.4. Unqualified Local Time\n   A number of devices currently connected to the Internet run their\n   internal clocks in local time and are unaware of UTC.  While the\n   Internet does have a tradition of accepting reality when creating\n   specifications, this should not be done at the expense of\n   interoperability.  Since interpretation of an unqualified local time\n   zone will fail in approximately 23/24 of the globe, the\n   interoperability problems of unqualified local time are deemed\n   unacceptable for the Internet.  Systems that are configured with a\n\n[4] (rfc3339.pdf p.5) RFC 3339       Date and Time on the Internet: Timestamps       July 2002\n4.2. Local Offsets\n   The offset between local time and UTC is often useful information.\n   For example, in electronic mail (RFC2822, [IMAIL-UPDATE]) the local\n   offset provides a useful heuristic to determine the probability of a\n   prompt response.  Attempts to label local offsets with alphabetic\n   strings have resulted in poor interoperability in the past [IMAIL],\n   [HOST-REQ].  As a result, RFC2822 [IMAIL-UPDATE] has made numeric\n   offsets mandatory.\n   Numeric offsets are calculated as \"local time minus UTC\".  So the\n   equivalent time in UTC can be determined by subtracting the offset\n   from the local time.  For example, 18:50:00-04:00 is the same time as\n\n[5] (rfc3339.pdf p.10) RFC 3339       Date and Time on the Internet: Timestamps       July 2002\n5.8. Examples\n   Here are some examples of Internet date/time format.\n      1985-04-12T23:20:50.52Z\n   This represents 20 minutes and 50.52 seconds after the 23rd hour of\n   April 12th, 1985 in UTC.\n      1996-12-19T16:39:57-08:00\n   This represents 39 minutes and 57 seconds after the 16th hour of\n   December 19th, 1996 with an offset of -08:00 from UTC (Pacific\n   Standard Time).  Note that this is equivalent to 1996-12-20T00:39:57Z\n   in UTC.\n      1990-12-31T23:59:60Z\n   This represents the leap second inserted at the end of 1990.\n      1990-12-31T15:59:60-08:00\n   This represents the same leap second in Pacific Standard Time, 8\n   hours behind UTC.\n      1937-01-01T12:00:27.87+00:20",
+      "answerable": true,
+      "answer": null,
+      "judge_raw": null,
+      "idk": false,
+      "refusal": null,
+      "faithful": null,
+      "error": null,
+      "attempts": {
+        "answer": 0,
+        "judge": 0
+      },
+      "latency_ms": 366,
+      "expected_doc": "rfc3339.pdf",
+      "expected_page": 5,
+      "hit": true,
+      "evidence_found": false,
+      "must_include_ok": false,
+      "reciprocal_rank": 0.5,
+      "ndcg": 0.6096199500078984,
+      "relevant_chunks": 4
+    },
+    {
+      "id": 106,
+      "q": "Which values can the time-second grammar element take when leap seconds are involved: 58, 59 or 60?",
+      "retrieved": [
+        {
+          "document": "rfc3339.pdf",
+          "page": 9,
+          "score": 0.786397,
+          "kept": true,
+          "snippet": "At all other times the maximum value of time-second is \"59\".\n   Further, in time zones other than \"Z\", the leap second point is\n   shifted by the zone offset (so it happens at the same instant around\n"
+        },
+        {
+          "document": "rfc3339.pdf",
+          "page": 9,
+          "score": 0.782494,
+          "kept": true,
+          "snippet": "07            July                 31\n      08            August               31\n      09            September            30\n      10            October              31\n      11            November  "
+        },
+        {
+          "document": "rfc3339.pdf",
+          "page": 15,
+          "score": 0.750781,
+          "kept": true,
+          "snippet": "RFC 3339       Date and Time on the Internet: Timestamps       July 2002\nAppendix D. Leap Seconds\n   Information about leap seconds can be found at:\n   <http://tycho.usno.navy.mil/leapsec.html>.  In p"
+        },
+        {
+          "document": "rfc3339.pdf",
+          "page": 13,
+          "score": 0.748105,
+          "kept": true,
+          "snippet": "Time:\n   time-hour         = 2DIGIT ; 00-24\n   time-minute       = 2DIGIT ; 00-59\n   time-second       = 2DIGIT ; 00-58, 00-59, 00-60 based on\n                              ; leap-second rules\n   time"
+        },
+        {
+          "document": "rfc3339.pdf",
+          "page": 15,
+          "score": 0.743875,
+          "kept": true,
+          "snippet": "YYYY-MM-DDT23:59:60Z.  A leap second occurs simultaneously in all\n   time zones, so that time zone relationships are not affected.  See\n   section 5.8 for some examples of leap second times.\n   The fo"
+        }
+      ],
+      "context": "[1] (rfc3339.pdf p.9) At all other times the maximum value of time-second is \"59\".\n   Further, in time zones other than \"Z\", the leap second point is\n   shifted by the zone offset (so it happens at the same instant around\n   the globe).\n   Leap seconds cannot be predicted far into the future.  The\n   International Earth Rotation Service publishes bulletins [IERS] that\n   announce leap seconds with a few weeks' warning.  Applications should\n   not generate timestamps involving inserted leap seconds until after\n   the leap seconds are announced.\n   Although ISO 8601 permits the hour to be \"24\", this profile of ISO\n   8601 only allows values between \"00\" and \"23\" for the hour in order\n   to reduce confusion.\nKlyne, et. al.              Standards Track                     [Page 9]\n\n[2] (rfc3339.pdf p.9) 07            July                 31\n      08            August               31\n      09            September            30\n      10            October              31\n      11            November             30\n      12            December             31\n   Appendix C contains sample C code to determine if a year is a leap\n   year.\n   The grammar element time-second may have the value \"60\" at the end of\n   months in which a leap second occurs -- to date: June (XXXX-06-\n   30T23:59:60Z) or December (XXXX-12-31T23:59:60Z); see Appendix D for\n   a table of leap seconds.  It is also possible for a leap second to be\n   subtracted, at which times the maximum value of time-second is \"58\".\n   At all other times the maximum value of time-second is \"59\".\n\n[3] (rfc3339.pdf p.15) RFC 3339       Date and Time on the Internet: Timestamps       July 2002\nAppendix D. Leap Seconds\n   Information about leap seconds can be found at:\n   <http://tycho.usno.navy.mil/leapsec.html>.  In particular, it notes\n   that:\n      The decision to introduce a leap second in UTC is the\n      responsibility of the International Earth Rotation Service (IERS).\n      According to the CCIR Recommendation, first preference is given to\n      the opportunities at the end of December and June, and second\n      preference to those at the end of March and September.\n   When required, insertion of a leap second occurs as an extra second\n   at the end of a day in UTC, represented by a timestamp of the form\n   YYYY-MM-DDT23:59:60Z.  A leap second occurs simultaneously in all\n\n[4] (rfc3339.pdf p.13) Time:\n   time-hour         = 2DIGIT ; 00-24\n   time-minute       = 2DIGIT ; 00-59\n   time-second       = 2DIGIT ; 00-58, 00-59, 00-60 based on\n                              ; leap-second rules\n   time-fraction     = (\",\" / \".\") 1*DIGIT\n   time-numoffset    = (\"+\" / \"-\") time-hour [[\":\"] time-minute]\n   time-zone         = \"Z\" / time-numoffset\n   timeopt-hour      = \"-\" / (time-hour [\":\"])\n   timeopt-minute    = \"-\" / (time-minute [\":\"])\n   timespec-hour     = time-hour [[\":\"] time-minute [[\":\"] time-second]]\n   timespec-minute   = timeopt-hour time-minute [[\":\"] time-second]\n   timespec-second   = \"-\" timeopt-minute time-second\n   timespec-base     = timespec-hour / timespec-minute / timespec-second\n   time              = timespec-base [time-fraction] [time-zone]\n\n[5] (rfc3339.pdf p.15) YYYY-MM-DDT23:59:60Z.  A leap second occurs simultaneously in all\n   time zones, so that time zone relationships are not affected.  See\n   section 5.8 for some examples of leap second times.\n   The following table is an excerpt from the table maintained by the\n   United States Naval Observatory.  The source data is located at:\n      <ftp://maia.usno.navy.mil/ser7/tai-utc.dat>\nKlyne, et. al.              Standards Track                    [Page 15]",
+      "answerable": true,
+      "answer": null,
+      "judge_raw": null,
+      "idk": false,
+      "refusal": null,
+      "faithful": null,
+      "error": null,
+      "attempts": {
+        "answer": 0,
+        "judge": 0
+      },
+      "latency_ms": 474,
+      "expected_doc": "rfc3339.pdf",
+      "expected_page": 9,
+      "hit": true,
+      "evidence_found": false,
+      "must_include_ok": false,
+      "reciprocal_rank": 1.0,
+      "ndcg": 0.7653606369886217,
+      "relevant_chunks": 3
+    },
+    {
+      "id": 107,
+      "q": "In RFC 3339, what is 1996-12-19T16:39:57-08:00 equivalent to in UTC?",
+      "retrieved": [
+        {
+          "document": "rfc3339.pdf",
+          "page": 10,
+          "score": 0.732713,
+          "kept": true,
+          "snippet": "RFC 3339       Date and Time on the Internet: Timestamps       July 2002\n5.8. Examples\n   Here are some examples of Internet date/time format.\n      1985-04-12T23:20:50.52Z\n   This represents 20 minut"
+        },
+        {
+          "document": "rfc3339.pdf",
+          "page": 10,
+          "score": 0.706984,
+          "kept": true,
+          "snippet": "hours behind UTC.\n      1937-01-01T12:00:27.87+00:20\n   This represents the same instant of time as noon, January 1, 1937,\n   Netherlands time.  Standard time in the Netherlands was exactly 19\n   minu"
+        },
+        {
+          "document": "rfc3339.pdf",
+          "page": 5,
+          "score": 0.700579,
+          "kept": true,
+          "snippet": "from the local time.  For example, 18:50:00-04:00 is the same time as\n   22:50:00Z.  (This example shows negative offsets handled by adding\n   the absolute value of the offset.)\n      NOTE: Following "
+        },
+        {
+          "document": "rfc3339.pdf",
+          "page": 5,
+          "score": 0.699281,
+          "kept": true,
+          "snippet": "RFC 3339       Date and Time on the Internet: Timestamps       July 2002\n4.2. Local Offsets\n   The offset between local time and UTC is often useful information.\n   For example, in electronic mail (RF"
+        },
+        {
+          "document": "rfc3339.pdf",
+          "page": 16,
+          "score": 0.687837,
+          "kept": true,
+          "snippet": "RFC 3339       Date and Time on the Internet: Timestamps       July 2002\n   This table shows the date of the leap second, and the difference\n   between the time standard TAI (which isn't adjusted by l"
+        }
+      ],
+      "context": "[1] (rfc3339.pdf p.10) RFC 3339       Date and Time on the Internet: Timestamps       July 2002\n5.8. Examples\n   Here are some examples of Internet date/time format.\n      1985-04-12T23:20:50.52Z\n   This represents 20 minutes and 50.52 seconds after the 23rd hour of\n   April 12th, 1985 in UTC.\n      1996-12-19T16:39:57-08:00\n   This represents 39 minutes and 57 seconds after the 16th hour of\n   December 19th, 1996 with an offset of -08:00 from UTC (Pacific\n   Standard Time).  Note that this is equivalent to 1996-12-20T00:39:57Z\n   in UTC.\n      1990-12-31T23:59:60Z\n   This represents the leap second inserted at the end of 1990.\n      1990-12-31T15:59:60-08:00\n   This represents the same leap second in Pacific Standard Time, 8\n   hours behind UTC.\n      1937-01-01T12:00:27.87+00:20\n\n[2] (rfc3339.pdf p.10) hours behind UTC.\n      1937-01-01T12:00:27.87+00:20\n   This represents the same instant of time as noon, January 1, 1937,\n   Netherlands time.  Standard time in the Netherlands was exactly 19\n   minutes and 32.13 seconds ahead of UTC by law from 1909-05-01 through\n   1937-06-30.  This time zone cannot be represented exactly using the\n   HH:MM format, and this timestamp uses the closest representable UTC\n   offset.\n6. References\n   [ZELLER]       Zeller, C., \"Kalender-Formeln\", Acta Mathematica, Vol.\n                  9, Nov 1886.\n   [IMAIL]        Crocker, D., \"Standard for the Format of Arpa Internet\n                  Text Messages\", STD 11, RFC 822, August 1982.\n   [IMAIL-UPDATE] Resnick, P., \"Internet Message Format\", RFC 2822,\n                  April 2001.\n\n[3] (rfc3339.pdf p.5) from the local time.  For example, 18:50:00-04:00 is the same time as\n   22:50:00Z.  (This example shows negative offsets handled by adding\n   the absolute value of the offset.)\n      NOTE: Following ISO 8601, numeric offsets represent only time\n      zones that differ from UTC by an integral number of minutes.\n      However, many historical time zones differ from UTC by a non-\n      integral number of minutes.  To represent such historical time\n      stamps exactly, applications must convert them to a representable\n      time zone.\n4.3. Unknown Local Offset Convention\n   If the time in UTC is known, but the offset to local time is unknown,\n   this can be represented with an offset of \"-00:00\".  This differs\n   semantically from an offset of \"Z\" or \"+00:00\", which imply that UTC\n\n[4] (rfc3339.pdf p.5) RFC 3339       Date and Time on the Internet: Timestamps       July 2002\n4.2. Local Offsets\n   The offset between local time and UTC is often useful information.\n   For example, in electronic mail (RFC2822, [IMAIL-UPDATE]) the local\n   offset provides a useful heuristic to determine the probability of a\n   prompt response.  Attempts to label local offsets with alphabetic\n   strings have resulted in poor interoperability in the past [IMAIL],\n   [HOST-REQ].  As a result, RFC2822 [IMAIL-UPDATE] has made numeric\n   offsets mandatory.\n   Numeric offsets are calculated as \"local time minus UTC\".  So the\n   equivalent time in UTC can be determined by subtracting the offset\n   from the local time.  For example, 18:50:00-04:00 is the same time as\n\n[5] (rfc3339.pdf p.16) RFC 3339       Date and Time on the Internet: Timestamps       July 2002\n   This table shows the date of the leap second, and the difference\n   between the time standard TAI (which isn't adjusted by leap seconds)\n   and UTC after that leap second.\n   UTC Date  TAI - UTC After Leap Second\n   --------  ---------------------------\n   1972-06-30     11\n   1972-12-31     12\n   1973-12-31     13\n   1974-12-31     14\n   1975-12-31     15\n   1976-12-31     16\n   1977-12-31     17\n   1978-12-31     18\n   1979-12-31     19\n   1981-06-30     20\n   1982-06-30     21\n   1983-06-30     22\n   1985-06-30     23\n   1987-12-31     24\n   1989-12-31     25\n   1990-12-31     26\n   1992-06-30     27\n   1993-06-30     28\n   1994-06-30     29\n   1995-12-31     30\n   1997-06-30     31\n   1998-12-31     32",
+      "answerable": true,
+      "answer": null,
+      "judge_raw": null,
+      "idk": false,
+      "refusal": null,
+      "faithful": null,
+      "error": null,
+      "attempts": {
+        "answer": 0,
+        "judge": 0
+      },
+      "latency_ms": 400,
+      "expected_doc": "rfc3339.pdf",
+      "expected_page": 10,
+      "hit": true,
+      "evidence_found": false,
+      "must_include_ok": false,
+      "reciprocal_rank": 1.0,
+      "ndcg": 0.7653606369886217,
+      "relevant_chunks": 3
+    },
+    {
+      "id": 108,
+      "q": "Which pycodestyle error code, E501 or W291, does PEP 8 assign to lines longer than 79 characters?",
+      "retrieved": [
+        {
+          "document": "pep-0008.txt",
+          "page": 1,
+          "score": 0.692351,
+          "kept": true,
+          "snippet": "The default wrapping in most tools disrupts the visual structure of the\ncode, making it more difficult to understand. The limits are chosen to\navoid wrapping in editors with the window width set to 80"
+        },
+        {
+          "document": "pep-0008.txt",
+          "page": 1,
+          "score": 0.661105,
+          "kept": true,
+          "snippet": "Python disallows mixing tabs and spaces for indentation.\n\n\nMaximum Line Length\n-------------------\n\nLimit all lines to a maximum of 79 characters.\n\nFor flowing long blocks of text with fewer structura"
+        },
+        {
+          "document": "pep-0008.txt",
+          "page": 1,
+          "score": 0.646082,
+          "kept": true,
+          "snippet": "PEP: 8\nTitle: Style Guide for Python Code\nAuthor: Guido van Rossum <guido@python.org>,\n        Barry Warsaw <barry@python.org>,\n        Alyssa Coghlan <ncoghlan@gmail.com>\nStatus: Active\nType: Process"
+        },
+        {
+          "document": "pep-0008.txt",
+          "page": 1,
+          "score": 0.643591,
+          "kept": true,
+          "snippet": "Use blank lines in functions, sparingly, to indicate logical sections.\n\nPython accepts the control-L (i.e. ^L) form feed character as\nwhitespace; many tools treat these characters as page separators, "
+        },
+        {
+          "document": "pep-0008.txt",
+          "page": 1,
+          "score": 0.642972,
+          "kept": true,
+          "snippet": ".. code-block::\n     :class: good\n\n     # Correct:\n     x = 1\n     y = 2\n     long_variable = 3\n\n  .. code-block::\n     :class: bad\n\n     # Wrong:\n     x             = 1\n     y             = 2\n     lo"
+        }
+      ],
+      "context": "[1] (pep-0008.txt p.1) The default wrapping in most tools disrupts the visual structure of the\ncode, making it more difficult to understand. The limits are chosen to\navoid wrapping in editors with the window width set to 80, even\nif the tool places a marker glyph in the final column when wrapping\nlines. Some web based tools may not offer dynamic line wrapping at all.\n\nSome teams strongly prefer a longer line length.  For code maintained\nexclusively or primarily by a team that can reach agreement on this\nissue, it is okay to increase the line length limit up to 99 characters,\nprovided that comments and docstrings are still wrapped at 72\ncharacters.\n\nThe Python standard library is conservative and requires limiting\nlines to 79 characters (and docstrings/comments to 72).\n\n[2] (pep-0008.txt p.1) Python disallows mixing tabs and spaces for indentation.\n\n\nMaximum Line Length\n-------------------\n\nLimit all lines to a maximum of 79 characters.\n\nFor flowing long blocks of text with fewer structural restrictions\n(docstrings or comments), the line length should be limited to 72\ncharacters.\n\nLimiting the required editor window width makes it possible to have\nseveral files open side by side, and works well when using code\nreview tools that present the two versions in adjacent columns.\n\n[3] (pep-0008.txt p.1) PEP: 8\nTitle: Style Guide for Python Code\nAuthor: Guido van Rossum <guido@python.org>,\n        Barry Warsaw <barry@python.org>,\n        Alyssa Coghlan <ncoghlan@gmail.com>\nStatus: Active\nType: Process\nCreated: 05-Jul-2001\nPost-History: 05-Jul-2001, 01-Aug-2013\n\n\nIntroduction\n============\n\nThis document gives coding conventions for the Python code comprising\nthe standard library in the main Python distribution.  Please see the\ncompanion informational PEP describing :pep:`style guidelines for the C code\nin the C implementation of Python <7>`.\n\nThis document and :pep:`257` (Docstring Conventions) were adapted from\nGuido's original Python Style Guide essay, with some additions from\nBarry's style guide [2]_.\n\n[4] (pep-0008.txt p.1) Use blank lines in functions, sparingly, to indicate logical sections.\n\nPython accepts the control-L (i.e. ^L) form feed character as\nwhitespace; many tools treat these characters as page separators, so\nyou may use them to separate pages of related sections of your file.\nNote, some editors and web-based code viewers may not recognize\ncontrol-L as a form feed and will show another glyph in its place.\n\nSource File Encoding\n--------------------\n\nCode in the core Python distribution should always use UTF-8, and should not\nhave an encoding declaration.\n\n[5] (pep-0008.txt p.1) .. code-block::\n     :class: good\n\n     # Correct:\n     x = 1\n     y = 2\n     long_variable = 3\n\n  .. code-block::\n     :class: bad\n\n     # Wrong:\n     x             = 1\n     y             = 2\n     long_variable = 3\n\nOther Recommendations\n---------------------\n\n- Avoid trailing whitespace anywhere.  Because it's usually invisible,\n  it can be confusing: e.g. a backslash followed by a space and a\n  newline does not count as a line continuation marker.  Some editors\n  don't preserve it and many projects (like CPython itself) have\n  pre-commit hooks that reject it.",
+      "answerable": false,
+      "answer": null,
+      "judge_raw": null,
+      "idk": false,
+      "refusal": null,
+      "faithful": null,
+      "error": null,
+      "attempts": {
+        "answer": 0,
+        "judge": 0
+      },
+      "latency_ms": 385,
+      "unanswerable_type": "near_miss",
+      "corrected": false,
+      "correction_uncited": false
+    }
+  ]
+}
