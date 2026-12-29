@@ -10,7 +10,7 @@ import psycopg
 from app.embeddings import Embedder
 from app.llm import Llm, LlmUnavailableError
 from app.prompts import NO_ANSWER_MESSAGE, build_prompt
-from app.retrieval import Hit, retrieve
+from app.retrieval import Hit, RetrievalMode, retrieve
 
 logger = logging.getLogger(__name__)
 
@@ -141,6 +141,10 @@ def start_ask(
     question: str,
     k: int,
     min_score: float | None,
+    *,
+    mode: RetrievalMode = "vector",
+    candidates: int = 20,
+    rrf_k: int = 60,
 ) -> AskStream:
     """Do everything that can fail before the first byte is sent.
 
@@ -149,7 +153,16 @@ def start_ask(
     those into HTTP errors. Once this returns, failures become `error` events.
     """
     started = time.perf_counter()
-    hits = retrieve(conn, embedder, question, k=k, min_score=min_score)
+    hits = retrieve(
+        conn,
+        embedder,
+        question,
+        k=k,
+        min_score=min_score,
+        mode=mode,
+        candidates=candidates,
+        rrf_k=rrf_k,
+    )
 
     row = conn.execute(
         "INSERT INTO queries (question) VALUES (%s) RETURNING id", (question,)

@@ -21,7 +21,7 @@ from app.main import app
 
 TEST_API_KEY = "test-api-key-not-a-secret"
 TEST_DB_NAME = "docchat_test"
-MIGRATION = Path(__file__).resolve().parents[1] / "migrations" / "001_init.sql"
+MIGRATIONS = sorted((Path(__file__).resolve().parents[1] / "migrations").glob("*.sql"))
 
 
 @pytest.fixture(scope="session")
@@ -40,7 +40,8 @@ def test_db_url() -> Iterator[str]:
         admin.execute(sql.SQL("DROP DATABASE IF EXISTS {} WITH (FORCE)").format(name))
         admin.execute(sql.SQL("CREATE DATABASE {}").format(name))
     with psycopg.connect(test_url, autocommit=True) as conn:
-        conn.execute(MIGRATION.read_text())
+        for migration in MIGRATIONS:
+            conn.execute(migration.read_text())
     try:
         yield test_url
     finally:

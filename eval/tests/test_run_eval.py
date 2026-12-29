@@ -194,7 +194,7 @@ QUESTIONS = [
     },
     {
         "id": 3, "q": "Tell me about volcano eruptions", "expected_doc": "notes.txt",
-        "expected_page": None, "evidence": "volcano", "must_include": [["lava"]],
+        "expected_page": None, "evidence": "Maximum line length", "must_include": [["lava"]],
     },
 ]  # fmt: skip
 
@@ -317,6 +317,9 @@ def test_the_run_file_has_the_agreed_shape(tmp_path: Path, conn: Any) -> None:
         "chunk_overlap": 50,
         "retrieval_k": 5,
         "retrieval_min_score": 0.55,
+        "retrieval_mode": "vector",
+        "hybrid_candidates": 20,
+        "rrf_k": 60,
         "embedding_model": "gemini-embedding-001",
         "embedding_dim": 768,
         "answer_model": Settings.model_fields["gemini_chat_model"].default,
@@ -2414,3 +2417,108 @@ def test_the_event_stream_reader_reports_what_the_user_saw(
     assert run["metrics"]["total_errors"] == 0
     answer = run_eval.AppAnswer("x", 1, None)
     assert answer.sources_shown is None and answer.no_answer is None
+
+
+KEYWORD_GOLDEN = Path(__file__).resolve().parents[1] / "golden-keyword-v1.jsonl"
+KEYWORD_GOLDEN_SHA256 = (
+    "2bfda4091ede72c5c43f91d70d8f89b60068452a76d9c57349743107286554d7"
+)
+
+
+def test_the_keyword_question_file_is_the_one_written_before_any_run() -> None:
+    golden = load_golden(KEYWORD_GOLDEN, ["pep-0008.txt", "rfc3339.pdf"])
+    assert golden.name == "golden-keyword-v1.jsonl"
+    assert golden.sha256 == KEYWORD_GOLDEN_SHA256
+    assert len(golden.questions) == 8
+    assert sum(q["answerable"] for q in golden.questions) == 7
+    assert [q["id"] for q in golden.questions] == list(range(101, 109))
+
+
+def test_eval_settings_force_the_retrieval_mode_and_its_defaults() -> None:
+    settings = build_eval_settings(base_settings(), 800, retrieval_mode="hybrid")
+    assert settings.retrieval_mode == "hybrid"
+    assert (settings.hybrid_candidates, settings.rrf_k) == (20, 60)
+    assert build_eval_settings(base_settings(), 800).retrieval_mode == "vector"
+
+
+def test_an_unknown_retrieval_mode_is_refused() -> None:
+    with pytest.raises(SafetyError):
+        build_eval_settings(base_settings(), 800, retrieval_mode="semantic")
+
+
+def test_the_plan_names_the_hybrid_settings_and_the_question_file(
+    tmp_path: Path,
+) -> None:
+    other = tmp_path / "keyword.jsonl"
+    other.write_text(
+        write_golden(tmp_path).read_text(encoding="utf-8"), encoding="utf-8"
+    )
+    rec = Recorder()
+    code, lines = rec.run(
+        tmp_path, "--chunk-size", "800", "--retrieval-mode", "hybrid",
+        "--golden", str(other), "--retrieval-only", "--plan",
+    )  # fmt: skip
+    text = "\n".join(lines)
+    assert code == 0 and rec.events == []
+    assert "hybrid: 20 vector + 20 full-text candidates, RRF k=60" in text
+    assert "question file   keyword.jsonl (never gated, never last_run.json)" in text
+
+
+def test_a_run_on_another_question_file_never_replaces_last_run(
+    tmp_path: Path, conn: Any
+) -> None:
+    other = tmp_path / "keyword.jsonl"
+    other.write_text(
+        write_golden(tmp_path).read_text(encoding="utf-8"), encoding="utf-8"
+    )
+    settings = build_eval_settings(base_settings(), 500)
+    docs = documents()
+    golden = load_golden(other)
+    judge = FakeJudge()
+    outcome = run_evaluation(
+        conn=conn, settings=settings, documents=docs, golden=golden,
+        plan=plan_run(settings, docs, len(golden.questions), judge.model),
+        embedder=WordEmbedder(), llm=ScriptedLlm(), judge=judge,
+        runs_dir=tmp_path / "runs", last_run_path=tmp_path / "last_run.json",
+        now=Clock(), log=lambda line: None, sleep=lambda seconds: None,
+    )  # fmt: skip
+    assert outcome.complete and not outcome.clean
+    assert not (tmp_path / "last_run.json").exists()
+
+
+def test_a_grading_key_that_matches_no_chunk_stops_the_plan_before_any_call() -> None:
+    settings = build_eval_settings(base_settings(), 500)
+    bad_text = {
+        "id": 7, "q": "x", "expected_doc": "notes.txt", "expected_page": None,
+        "evidence": "text that is not in the notes", "answerable": True,
+    }  # fmt: skip
+    bad_page = {**bad_text, "id": 8, "expected_doc": "rfc.pdf", "expected_page": 9}
+    with pytest.raises(SafetyError, match=r"answerable question\(s\) 7, 8"):
+        plan_run(settings, documents(), 2, "m", golden_questions=[bad_text, bad_page])
+
+
+def test_the_plan_lists_the_relevant_chunks_of_each_answerable_question(
+    tmp_path: Path,
+) -> None:
+    rec = Recorder()
+    code, lines = rec.run(tmp_path, "--chunk-size", "500", "--plan")
+    text = "\n".join(lines)
+    assert code == 0 and rec.events == []
+    assert "relevant chunks per answerable question" in text
+    assert "1:1 2:1 3:1" in text
+
+
+def test_a_run_with_a_grading_key_that_matches_nothing_builds_and_calls_nothing(
+    tmp_path: Path,
+) -> None:
+    broken = [{**QUESTIONS[0], "evidence": "text that is not in the notes"}]
+    (tmp_path / "broken").mkdir()
+    rec = Recorder()
+    code, _ = rec.run(
+        tmp_path,
+        "--chunk-size",
+        "500",
+        "--yes",
+        golden_path=write_golden(tmp_path / "broken", broken),
+    )
+    assert code == 1 and rec.events == []
