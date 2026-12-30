@@ -71,6 +71,7 @@ class Hit:
     text: str
     score: float
     rrf_score: float | None = None
+    rerank_score: float | None = None
 
 
 def retrieve(

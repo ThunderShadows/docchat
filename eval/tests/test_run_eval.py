@@ -27,6 +27,7 @@ from run_eval import (
     JudgeError,
     JudgeRateLimitError,
     build_judge_prompt,
+    format_summary,
     is_rate_limit,
     load_golden,
     reset_schema,
@@ -39,6 +40,7 @@ from app.chunking import extract_pages
 from app.config import Settings
 from app.embeddings import EmbeddingRateLimitError
 from app.llm import RATE_LIMITED_MESSAGE, UNAVAILABLE_MESSAGE, LlmUnavailableError
+from app.rerank import RerankError
 from app.retrieval import Hit
 
 PASSWORD = "docchat"
@@ -52,7 +54,9 @@ ENV_NAMES = [
     "DATABASE_URL", "GEMINI_API_KEY", "GROK_API_KEY", "XAI_API_KEY", "EMBEDDER", "LLM",
     "LLM_CHAIN", "RETRIEVAL_MIN_SCORE", "RETRIEVAL_K", "CHUNK_SIZE", "CHUNK_OVERLAP",
     "EMBEDDING_MODEL", "EMBEDDING_DIM", "GEMINI_CHAT_MODEL", "GROK_MODEL", "API_KEY",
-    "AUTH_DISABLED", "ALLOWED_ORIGIN",
+    "AUTH_DISABLED", "ALLOWED_ORIGIN", "JINA_API_KEY", "RERANKER", "JINA_RERANK_MODEL",
+    "RERANK_CANDIDATES", "RERANK_TIMEOUT_SECONDS", "RETRIEVAL_MODE", "COHERE_API_KEY",
+    "COHERE_RERANK_MODEL",
 ]  # fmt: skip
 
 
@@ -320,6 +324,11 @@ def test_the_run_file_has_the_agreed_shape(tmp_path: Path, conn: Any) -> None:
         "retrieval_mode": "vector",
         "hybrid_candidates": 20,
         "rrf_k": 60,
+        "reranker": "none",
+        "rerank_model": None,
+        "rerank_candidates": 20,
+        "rerank_timeout_seconds": 3.0,
+        "rerank_gap_seconds": None,
         "embedding_model": "gemini-embedding-001",
         "embedding_dim": 768,
         "answer_model": Settings.model_fields["gemini_chat_model"].default,
@@ -2522,3 +2531,205 @@ def test_a_run_with_a_grading_key_that_matches_nothing_builds_and_calls_nothing(
         golden_path=write_golden(tmp_path / "broken", broken),
     )
     assert code == 1 and rec.events == []
+
+
+class FlatEmbedder:
+    """Every text gets the same vector, so every chunk is at cosine 1.0 to every question."""
+
+    @staticmethod
+    def _vector() -> list[float]:
+        return [1.0] + [0.0] * 767
+
+    def embed_documents(self, texts: list[str]) -> list[list[float]]:
+        return [self._vector() for _ in texts]
+
+    def embed_query(self, text: str) -> list[float]:
+        return self._vector()
+
+
+class ReversingReranker:
+    """Scores later chunks higher, so the cosine order is reversed; or fails with `error`."""
+
+    def __init__(self, error: str | None = None) -> None:
+        self.error = error
+        self.calls: list[list[str]] = []
+
+    def score(self, query: str, documents: list[str]) -> list[float]:
+        self.calls.append(documents)
+        if self.error:
+            raise RerankError(self.error)
+        return [float(i) for i in range(len(documents))]
+
+
+def rerank_base() -> Settings:
+    return base_settings(jina_api_key="jina-fake-key", cohere_api_key="co-fake-key")
+
+
+def rerank_run(
+    tmp_path: Path,
+    conn: Any,
+    reranker: Any,
+    sleeps: list[float] | None = None,
+    provider: str = "jina",
+) -> run_eval.RunOutcome:
+    settings = build_eval_settings(rerank_base(), 500, reranker=provider)
+    docs = documents()
+    golden = load_golden(write_golden(tmp_path))
+    plan = plan_run(
+        settings, docs, len(golden.questions), "judge-model-x", retrieval_only=True
+    )
+    pauses = [] if sleeps is None else sleeps
+    return run_evaluation(
+        conn=conn, settings=settings, documents=docs, golden=golden, plan=plan,
+        embedder=FlatEmbedder(), llm=None, judge=None, reranker=reranker,
+        runs_dir=tmp_path / "runs", last_run_path=tmp_path / "last_run.json",
+        now=Clock(), log=lambda line: None, sleep=pauses.append,
+    )  # fmt: skip
+
+
+def test_eval_settings_force_the_reranker_and_its_defaults() -> None:
+    settings = build_eval_settings(rerank_base(), 800, reranker="jina")
+    assert settings.reranker == "jina"
+    assert settings.jina_api_key == "jina-fake-key"
+    assert (settings.rerank_candidates, settings.rerank_timeout_seconds) == (20, 10.0)
+    assert settings.jina_rerank_model == "jina-reranker-v3.5"
+    assert settings.retrieval_mode == "vector"
+
+
+def test_without_the_reranker_the_key_is_not_carried_into_the_run() -> None:
+    settings = build_eval_settings(rerank_base(), 800)
+    assert settings.reranker == "none" and settings.jina_api_key == ""
+
+
+def test_the_reranker_is_refused_without_a_key_with_hybrid_or_when_unknown() -> None:
+    with pytest.raises(SafetyError, match="JINA_API_KEY"):
+        build_eval_settings(base_settings(), 800, reranker="jina")
+    with pytest.raises(SafetyError, match="vector"):
+        build_eval_settings(
+            rerank_base(), 800, retrieval_mode="hybrid", reranker="jina"
+        )
+    with pytest.raises(SafetyError, match="none, jina or cohere"):
+        build_eval_settings(rerank_base(), 800, reranker="voyage")
+
+
+def test_a_reranker_plan_needs_a_retrieval_only_run() -> None:
+    settings = build_eval_settings(rerank_base(), 500, reranker="jina")
+    with pytest.raises(SafetyError, match="retrieval-only"):
+        plan_run(settings, documents(), 2, "m")
+
+
+def test_the_plan_names_the_reranker_its_calls_and_its_pacing(tmp_path: Path) -> None:
+    rec = Recorder(base=rerank_base())
+    code, lines = rec.run(
+        tmp_path, "--chunk-size", "500", "--reranker", "jina", "--retrieval-only",
+        "--plan",
+    )  # fmt: skip
+    text = "\n".join(lines)
+    assert code == 0 and rec.events == []
+    assert "reranked by jina (jina-reranker-v3.5)" in text
+    assert "fail-open after 10 s" in text
+    assert "jina rerank calls    at most 3" in text
+    assert "100 requests and 100,000 tokens a minute" in text
+    assert "stops at the first rerank fallback" in text
+
+
+def test_a_reranked_retrieval_run_records_scores_timings_and_the_pause(
+    tmp_path: Path, conn: Any
+) -> None:
+    reranker = ReversingReranker()
+    pauses: list[float] = []
+    outcome = rerank_run(tmp_path, conn, reranker, pauses)
+    run = outcome.run
+
+    assert outcome.complete and not outcome.clean
+    assert not (tmp_path / "last_run.json").exists()
+    assert run["settings"]["reranker"] == "jina"
+    assert run["settings"]["rerank_model"] == "jina-reranker-v3.5"
+    assert run["rerank"]["fallbacks"] == 0
+    called = [q for q in run["questions"] if q["rerank"]["called"]]
+    assert run["rerank"]["calls"] == len(called) == len(reranker.calls) >= 1
+    for question in called:
+        assert all(
+            entry["kept"] and "rerank_score" in entry for entry in question["retrieved"]
+        )
+    assert pauses.count(run_eval.RERANK_GAP_SECONDS["jina"]) == len(called)
+    assert "rerank step" in format_summary(run)
+
+
+def test_a_rerank_fallback_stops_the_run_and_saves_a_partial_file(
+    tmp_path: Path, conn: Any
+) -> None:
+    outcome = rerank_run(tmp_path, conn, ReversingReranker(error="rate_limited"))
+    run = outcome.run
+
+    assert not outcome.complete
+    assert run["stopped"]["stage"] == "rerank"
+    assert "rate_limited" in run["stopped"]["message"]
+    assert run["stopped"]["question_id"] not in [q["id"] for q in run["questions"]]
+    assert "stopped at rerank (rerank fallback)" in format_summary(run)
+    assert not (tmp_path / "last_run.json").exists()
+
+
+def test_the_runner_refuses_a_reranker_setting_without_a_reranker(
+    tmp_path: Path, conn: Any
+) -> None:
+    with pytest.raises(SafetyError, match="disagree"):
+        rerank_run(tmp_path, conn, None)
+
+
+def test_main_builds_the_reranker_and_writes_a_run_with_the_rerank_summary(
+    tmp_path: Path, conn: Any
+) -> None:
+    rec = Recorder(base=rerank_base())
+    code, _lines = rec.run(
+        tmp_path, "--chunk-size", "500", "--reranker", "jina", "--retrieval-only",
+        "--yes", make_reranker=lambda settings: ReversingReranker(),
+    )  # fmt: skip
+    files = list((tmp_path / "runs").glob("*.json"))
+    assert code == 0 and len(files) == 1
+    assert "rerank" in json.loads(files[0].read_text(encoding="utf-8"))
+
+
+def test_eval_settings_force_the_cohere_reranker_and_keep_only_its_key() -> None:
+    settings = build_eval_settings(rerank_base(), 800, reranker="cohere")
+    assert settings.reranker == "cohere"
+    assert settings.cohere_api_key == "co-fake-key" and settings.jina_api_key == ""
+    assert settings.cohere_rerank_model == "rerank-v3.5"
+    assert settings.retrieval_mode == "vector"
+    with pytest.raises(SafetyError, match="COHERE_API_KEY"):
+        build_eval_settings(base_settings(jina_api_key="j"), 800, reranker="cohere")
+
+
+def test_the_cohere_plan_names_the_trial_limit_and_the_pacing(tmp_path: Path) -> None:
+    rec = Recorder(base=rerank_base())
+    code, lines = rec.run(
+        tmp_path, "--chunk-size", "500", "--reranker", "cohere", "--retrieval-only",
+        "--plan",
+    )  # fmt: skip
+    text = "\n".join(lines)
+    assert code == 0 and rec.events == []
+    assert "reranked by cohere (rerank-v3.5)" in text
+    assert "cohere rerank calls" in text
+    assert "start at least 6.5 s apart (at most 9 a minute" in text
+    assert "10 requests a minute and may not be used in production" in text
+
+
+def test_a_cohere_run_pauses_6_5_seconds_after_each_rerank_call(
+    tmp_path: Path, conn: Any
+) -> None:
+    pauses: list[float] = []
+    outcome = rerank_run(tmp_path, conn, ReversingReranker(), pauses, "cohere")
+    calls = outcome.run["rerank"]["calls"]
+    assert outcome.complete and calls >= 1
+    assert outcome.run["settings"]["reranker"] == "cohere"
+    assert outcome.run["settings"]["rerank_model"] == "rerank-v3.5"
+    assert outcome.run["settings"]["rerank_gap_seconds"] == 6.5
+    assert pauses.count(6.5) == calls
+
+
+def test_the_eval_timeout_is_10_seconds_only_when_a_reranker_runs() -> None:
+    assert Settings.model_fields["rerank_timeout_seconds"].default == 3.0
+    assert build_eval_settings(rerank_base(), 800).rerank_timeout_seconds == 3.0
+    for provider in ("jina", "cohere"):
+        forced = build_eval_settings(rerank_base(), 800, reranker=provider)
+        assert forced.rerank_timeout_seconds == 10.0

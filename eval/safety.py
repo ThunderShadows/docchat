@@ -49,6 +49,8 @@ MAX_RUNS = 10
 EMBED_BATCH_TEXTS = 20
 EMBED_PAUSE_SECONDS = 20
 CHAT_GAP_SECONDS = 6
+RERANK_GAP_SECONDS = {"jina": 3, "cohere": 6.5}
+EVAL_RERANK_TIMEOUT_SECONDS = 10.0
 QUESTION_TIMEOUT_SECONDS = 120
 JUDGE_HTTP_TIMEOUT_SECONDS = 30
 JUDGE_NETWORK_TRIES = 2
@@ -157,6 +159,7 @@ def build_eval_settings(
     min_score: float | None = None,
     *,
     retrieval_mode: str = "vector",
+    reranker: str = "none",
 ) -> Settings:
     """Settings for one run. `base` supplies the secrets and model names; the rest is forced.
 
@@ -173,6 +176,16 @@ def build_eval_settings(
     score = _checked_min_score(min_score)
     if retrieval_mode not in ("vector", "hybrid"):
         raise SafetyError("retrieval mode must be vector or hybrid")
+    if reranker not in ("none", "jina", "cohere"):
+        raise SafetyError("reranker must be none, jina or cohere")
+    if reranker != "none":
+        if retrieval_mode != "vector":
+            raise SafetyError("the reranker goes with vector retrieval (ADR 0039)")
+        provider_key = base.jina_api_key if reranker == "jina" else base.cohere_api_key
+        if not provider_key.strip():
+            raise SafetyError(
+                f"{reranker.upper()}_API_KEY is required for --reranker {reranker}"
+            )
     if not base.gemini_api_key.strip():
         raise SafetyError(
             "GEMINI_API_KEY is required: the evaluation uses real embeddings"
@@ -188,6 +201,17 @@ def build_eval_settings(
         "retrieval_mode": retrieval_mode,
         "hybrid_candidates": Settings.model_fields["hybrid_candidates"].default,
         "rrf_k": Settings.model_fields["rrf_k"].default,
+        "reranker": reranker,
+        "jina_api_key": base.jina_api_key if reranker == "jina" else "",
+        "jina_rerank_model": Settings.model_fields["jina_rerank_model"].default,
+        "cohere_api_key": base.cohere_api_key if reranker == "cohere" else "",
+        "cohere_rerank_model": Settings.model_fields["cohere_rerank_model"].default,
+        "rerank_candidates": Settings.model_fields["rerank_candidates"].default,
+        "rerank_timeout_seconds": (
+            Settings.model_fields["rerank_timeout_seconds"].default
+            if reranker == "none"
+            else EVAL_RERANK_TIMEOUT_SECONDS
+        ),
         "llm": "chain",
         "llm_chain": "gemini",
         "grok_api_key": "",
@@ -291,6 +315,27 @@ class Plan:
     rrf_k: int = 60
     golden_file: str = "golden.jsonl"
     relevant_chunks: tuple[tuple[int, int], ...] = ()
+    reranker: str = "none"
+    rerank_candidates: int = 20
+    rerank_model: str = ""
+    rerank_timeout: float = 3.0
+
+    @property
+    def rerank_calls_max(self) -> int:
+        return 0 if self.reranker == "none" else self.questions
+
+    @property
+    def rerank_tokens_per_call(self) -> int:
+        """Rough size of one rerank request: the candidate chunks, estimated as characters / 4."""
+        return self.rerank_candidates * self.est_tokens // max(self.doc_texts, 1)
+
+    @property
+    def rerank_gap(self) -> float:
+        return RERANK_GAP_SECONDS.get(self.reranker, 0)
+
+    @property
+    def rerank_pause_seconds_max(self) -> float:
+        return self.rerank_calls_max * self.rerank_gap
 
     @property
     def answerable_questions(self) -> int:
@@ -429,6 +474,10 @@ def plan_run(
         raise SafetyError(
             "--runs needs generated answers; it cannot go with --retrieval-only"
         )
+    if settings.reranker != "none" and not retrieval_only:
+        raise SafetyError(
+            "--reranker is measured with --retrieval-only first (ADR 0039)"
+        )
     if label is not None and not re.fullmatch(r"[a-z0-9][a-z0-9-]{0,60}", label):
         raise SafetyError("--label may use only lowercase letters, digits and hyphens")
 
@@ -482,6 +531,10 @@ def plan_run(
         rrf_k=settings.rrf_k,
         golden_file=golden_file,
         relevant_chunks=relevant,
+        reranker=settings.reranker,
+        rerank_candidates=settings.rerank_candidates,
+        rerank_model=rerank_model_name(settings),
+        rerank_timeout=settings.rerank_timeout_seconds,
     )
 
 
@@ -502,6 +555,63 @@ def _hybrid_text(plan: Plan) -> str:
         f", hybrid: {plan.hybrid_candidates} vector + {plan.hybrid_candidates} "
         f"full-text candidates, RRF k={plan.rrf_k}, raw-cosine filter before the cut"
     )
+
+
+def rerank_model_name(settings: Settings) -> str:
+    if settings.reranker == "jina":
+        return settings.jina_rerank_model
+    if settings.reranker == "cohere":
+        return settings.cohere_rerank_model
+    return ""
+
+
+def _rerank_text(plan: Plan) -> str:
+    if plan.reranker == "none":
+        return ""
+    return (
+        f", reranked by {plan.reranker} ({plan.rerank_model}): the {plan.rerank_candidates} "
+        f"nearest chunks minus any below the minimum score, best {plan.k} kept; "
+        f"fail-open after {plan.rerank_timeout:g} s"
+    )
+
+
+def _rerank_call_lines(plan: Plan) -> list[str]:
+    if plan.reranker == "none":
+        return []
+    return [
+        (
+            f"    {plan.reranker} rerank calls    at most {plan.rerank_calls_max} (one per question "
+            "with two or more chunks at or above the minimum score; not Gemini calls)"
+        )
+    ]
+
+
+def _rerank_pacing_lines(plan: Plan) -> list[str]:
+    if plan.reranker == "none":
+        return []
+    per_minute = int(60 // plan.rerank_gap)
+    if plan.reranker == "jina":
+        limit = (
+            f"about {plan.rerank_tokens_per_call * per_minute} tokens a minute at "
+            f"about {plan.rerank_tokens_per_call} tokens a call); the free Jina key allows "
+            "100 requests and 100,000 tokens a minute"
+        )
+    else:
+        limit = (
+            "the Cohere trial key allows 10 requests a minute and may not be used "
+            "in production)"
+        )
+    return [
+        (
+            f"  Rerank calls start at least {plan.rerank_gap:g} s apart (at most {per_minute} "
+            f"a minute; {limit}. That adds up to about "
+            f"{plan.rerank_pause_seconds_max / 60:.1f} minutes."
+        ),
+        (
+            "  The run stops at the first rerank fallback (timeout, 429, 5xx or a bad "
+            "response) and saves a partial run: a run with any fallback is void (ADR 0039)."
+        ),
+    ]
 
 
 def _mode_lines(plan: Plan) -> list[str]:
@@ -568,7 +678,8 @@ def format_plan(plan: Plan) -> str:
         f"  judge model     {plan.judge_model}  (temperature 0)",
         f"  chunking        {plan.chunk_size} characters, overlap {plan.chunk_overlap}",
         f"  retrieval       top {plan.k}, minimum score {plan.min_score}"
-        + _hybrid_text(plan),
+        + _hybrid_text(plan)
+        + _rerank_text(plan),
         *_mode_lines(plan),
         "",
         "  documents",
@@ -591,6 +702,7 @@ def format_plan(plan: Plan) -> str:
         f"    question embeddings   {plan.query_embeds}",
         *_call_lines(plan),
         f"    total                 at most {plan.total_calls_max}",
+        *_rerank_call_lines(plan),
         "",
         (
             f"  Pacing: document embeddings go in batches of {plan.embed_batch} texts "
@@ -629,10 +741,11 @@ def format_plan(plan: Plan) -> str:
             f"{plan.retry_calls_max} calls and {plan.retry_wait_minutes_max:.0f} minutes "
             f"(--max-calls checks only the planned {plan.total_calls_max} calls, not these)."
         ),
+        *_rerank_pacing_lines(plan),
         "  The run file is rewritten after every question, so an interruption keeps what is done.",
         (
             "  In all about "
-            f"{(plan.ingest_pause_seconds + plan.chat_pause_seconds_max) / 60:.1f} "
+            f"{(plan.ingest_pause_seconds + plan.chat_pause_seconds_max + plan.rerank_pause_seconds_max) / 60:.1f} "
             "minutes of pauses, plus the time of the calls themselves."
         ),
         "",

@@ -25,6 +25,7 @@ from app.db import get_conn
 from app.embeddings import Embedder, EmbeddingRateLimitError, get_embedder
 from app.ingestion import InvalidDocumentError, ingest_document, list_documents
 from app.llm import Llm, LlmUnavailableError, get_llm
+from app.rerank import Reranker, get_reranker
 from app.stats import get_stats, set_thumbs
 
 MAX_UPLOAD_BYTES = 10 * 1024 * 1024
@@ -65,6 +66,15 @@ def _chat_model() -> Llm:
 
 def llm_dependency() -> Llm:
     return _chat_model()
+
+
+@lru_cache
+def _reranker() -> Reranker | None:
+    return get_reranker(get_settings())
+
+
+def reranker_dependency() -> Reranker | None:
+    return _reranker()
 
 
 MAX_BIGINT = 2**63 - 1
@@ -137,6 +147,7 @@ def ask(
     conn: Conn,
     embedder: Annotated[Embedder, Depends(embedder_dependency)],
     llm: Annotated[Llm, Depends(llm_dependency)],
+    reranker: Annotated[Reranker | None, Depends(reranker_dependency)],
 ) -> StreamingResponse:
     settings = get_settings()
     try:
@@ -150,6 +161,8 @@ def ask(
             mode=settings.retrieval_mode,
             candidates=settings.hybrid_candidates,
             rrf_k=settings.rrf_k,
+            reranker=reranker,
+            rerank_candidates=settings.rerank_candidates,
         )
     except EmbeddingRateLimitError as exc:
         raise HTTPException(429, str(exc)) from exc
