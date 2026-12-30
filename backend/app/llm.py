@@ -10,6 +10,7 @@ import json
 import logging
 import time
 from collections.abc import Callable, Iterator
+from dataclasses import dataclass
 from typing import Any, Protocol
 
 import httpx
@@ -62,6 +63,26 @@ class LlmUnavailableError(Exception):
 
 def _is_retryable(status: int | None) -> bool:
     return status is not None and (status == 429 or status >= 500)
+
+
+@dataclass
+class CallTrace:
+    """What one chat call did: who answered and how many provider attempts it took.
+
+    A call that was not traced (a fake model) leaves `attempts` at 0 and `provider` empty.
+    """
+
+    provider: str | None = None
+    attempts: int = 0
+    fell_back: bool = False
+
+
+def stream_traced(llm: Llm, system: str, user: str) -> tuple[Iterator[str], CallTrace]:
+    """Start a chat call and return its pieces with a trace the call fills in as it runs."""
+    traced = getattr(llm, "stream_traced", None)
+    if traced is not None:
+        return traced(system, user)
+    return iter(llm.stream(system, user)), CallTrace()
 
 
 class FakeLlm:
@@ -198,9 +219,18 @@ class FallbackLlm:
         return [name for name, _ in self._providers]
 
     def stream(self, system: str, user: str) -> Iterator[str]:
+        return self._stream(system, user, CallTrace())
+
+    def stream_traced(self, system: str, user: str) -> tuple[Iterator[str], CallTrace]:
+        """Like `stream`, plus a trace of the provider and the attempts (ADR 0040)."""
+        trace = CallTrace()
+        return self._stream(system, user, trace), trace
+
+    def _stream(self, system: str, user: str, trace: CallTrace) -> Iterator[str]:
         statuses: list[int | None] = []
-        for name, llm in self._providers:
+        for index, (name, llm) in enumerate(self._providers):
             for attempt in range(self._retries + 1):
+                trace.attempts += 1
                 try:
                     pieces = iter(llm.stream(system, user))
                     first = next(pieces, None)
@@ -216,6 +246,8 @@ class FallbackLlm:
                         self._sleep(self._retry_delay * 2**attempt)
                         continue
                     break
+                trace.provider = name
+                trace.fell_back = index > 0
                 if first is None:
                     return
                 yield first
