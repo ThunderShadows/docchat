@@ -1066,6 +1066,18 @@ th {
   line-height: 1.1;
 }
 
+.timing-section {
+  margin-top: var(--space-5);
+}
+
+.timing-section h2 {
+  margin: 0 0 var(--space-2);
+}
+
+.timing-table td {
+  white-space: nowrap;
+}
+
 @media (max-width: 900px) {
   .stat-grid {
     grid-template-columns: repeat(2, minmax(0, 1fr));

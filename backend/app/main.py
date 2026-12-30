@@ -27,6 +27,7 @@ from app.ingestion import InvalidDocumentError, ingest_document, list_documents
 from app.llm import Llm, LlmUnavailableError, get_llm
 from app.rerank import Reranker, get_reranker
 from app.stats import get_stats, set_thumbs
+from app.timing import configure_timing_log
 
 MAX_UPLOAD_BYTES = 10 * 1024 * 1024
 
@@ -35,6 +36,7 @@ logger = logging.getLogger(__name__)
 
 @asynccontextmanager
 async def lifespan(_: FastAPI) -> AsyncIterator[None]:
+    configure_timing_log()
     if get_settings().auth_disabled:
         logger.warning("AUTH_DISABLED is true: the API key check is OFF (dev only)")
     yield

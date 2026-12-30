@@ -27,6 +27,14 @@ def fake_llm() -> Iterator[FakeLlm]:
     app.dependency_overrides.pop(llm_dependency, None)
 
 
+EMPTY_OLD_STATS = {
+    "count": 0,
+    "median_latency_ms": None,
+    "avg_top_score": None,
+    "thumbs_up_rate": None,
+}
+
+
 def ask(client: TestClient, question: str) -> list[tuple[str, dict]]:
     response = client.post("/api/ask", json={"question": question})
     assert response.status_code == 200
@@ -36,12 +44,8 @@ def ask(client: TestClient, question: str) -> list[tuple[str, dict]]:
 def test_upload_then_ask_then_feedback_then_stats(
     client: TestClient, fake_llm: FakeLlm
 ) -> None:
-    assert client.get("/api/stats").json() == {
-        "count": 0,
-        "median_latency_ms": None,
-        "avg_top_score": None,
-        "thumbs_up_rate": None,
-    }
+    empty = client.get("/api/stats").json()
+    assert {key: empty[key] for key in EMPTY_OLD_STATS} == EMPTY_OLD_STATS
 
     upload = client.post(
         "/api/documents",

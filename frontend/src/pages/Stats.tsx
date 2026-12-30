@@ -1,6 +1,13 @@
 import { useEffect, useState } from 'react'
 import { ApiError, getStats, type Stats as StatsData } from '../api.ts'
-import { MISSING, statCards, type StatCard } from '../stats.ts'
+import {
+  MISSING,
+  providerSummary,
+  statCards,
+  timingNote,
+  timingRows,
+  type StatCard,
+} from '../stats.ts'
 
 const PLACEHOLDER_LABELS = statCards({
   count: 0,
@@ -89,6 +96,38 @@ export default function Stats() {
           </section>
         ))}
       </div>
+
+      {stats && (
+        <section className="timing-section" aria-label="Where the time goes">
+          <h2>Where the time goes</h2>
+          <p className="muted small">{timingNote(stats)}</p>
+          <div className="table-scroll">
+            <table className="timing-table">
+              <thead>
+                <tr>
+                  <th scope="col">Stage</th>
+                  <th scope="col">Answers (n)</th>
+                  <th scope="col">Median</th>
+                  <th scope="col">p95</th>
+                  <th scope="col">Slowest</th>
+                </tr>
+              </thead>
+              <tbody>
+                {timingRows(stats).map((row) => (
+                  <tr key={row.key}>
+                    <th scope="row">{row.label}</th>
+                    <td>{row.n}</td>
+                    <td>{row.p50}</td>
+                    <td>{row.p95}</td>
+                    <td>{row.max}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+          <p className="muted small">{providerSummary(stats)}</p>
+        </section>
+      )}
     </>
   )
 }

@@ -1,6 +1,17 @@
 import { describe, expect, it } from 'vitest'
 import type { Stats } from './api.ts'
-import { MISSING, formatPercent, formatScore, formatSeconds, statCards } from './stats.ts'
+import {
+  MISSING,
+  TOO_SMALL,
+  formatDuration,
+  formatPercent,
+  formatScore,
+  formatSeconds,
+  providerSummary,
+  statCards,
+  timingNote,
+  timingRows,
+} from './stats.ts'
 
 const EMPTY: Stats = {
   count: 0,
@@ -113,5 +124,87 @@ describe('statCards', () => {
 
     expect(cards[0].value).toBe('5')
     expect(cards[2]).toMatchObject({ value: MISSING, caption: 'no votes yet' })
+  })
+})
+
+describe('formatDuration', () => {
+  it('shows milliseconds under a second and seconds from a second', () => {
+    expect(formatDuration(12)).toBe('12 ms')
+    expect(formatDuration(849.6)).toBe('850 ms')
+    expect(formatDuration(1000)).toBe('1.0 s')
+    expect(formatDuration(8613)).toBe('8.6 s')
+  })
+
+  it('shows a dash for no data', () => {
+    expect(formatDuration(null)).toBe(MISSING)
+    expect(formatDuration(undefined)).toBe(MISSING)
+    expect(formatDuration(Number.NaN)).toBe(MISSING)
+  })
+})
+
+describe('timingRows', () => {
+  const big = { n: 40, p50_ms: 800, p95_ms: 2400, max_ms: 8613, too_small: false }
+  const small = { n: 12, p50_ms: 650, p95_ms: null, max_ms: 1200, too_small: true }
+
+  it('has one row per stage, in reading order', () => {
+    expect(timingRows(EMPTY).map((row) => row.label)).toEqual([
+      'Whole answer',
+      'First word (server)',
+      'Embed the question',
+      'Search the documents',
+      'Rerank',
+      'Model answer',
+    ])
+  })
+
+  it('shows dashes and n = 0 when the server sent no timings (an older server)', () => {
+    for (const row of timingRows(EMPTY)) {
+      expect(row).toMatchObject({ n: '0', p50: MISSING, p95: MISSING, max: MISSING })
+    }
+  })
+
+  it('shows n next to the percentiles and the slowest answer', () => {
+    const [whole] = timingRows({ ...EMPTY, timings: { latency: big } })
+
+    expect(whole).toMatchObject({ n: '40', p50: '800 ms', p95: '2.4 s', max: '8.6 s' })
+  })
+
+  it('says "n too small" in place of a p95 under the minimum, and still shows the max', () => {
+    const [, first] = timingRows({ ...EMPTY, timings: { ttft: small } })
+
+    expect(first).toMatchObject({ n: '12', p50: '650 ms', p95: TOO_SMALL, max: '1.2 s' })
+  })
+
+  it('treats a stage that never ran as dashes, not zero', () => {
+    const empty = { n: 0, p50_ms: null, p95_ms: null, max_ms: null, too_small: true }
+    const rerank = timingRows({ ...EMPTY, timings: { rerank: empty } })[4]
+
+    expect(rerank).toMatchObject({ n: '0', p50: MISSING, p95: MISSING, max: MISSING })
+  })
+})
+
+describe('timingNote and providerSummary', () => {
+  it('says the timing is measured at the server and gives the minimum', () => {
+    expect(timingNote({ ...EMPTY, min_samples: 20 })).toMatch(/Measured at the server/)
+    expect(timingNote({ ...EMPTY, min_samples: 20 })).toMatch(/at least 20 answers/)
+    expect(timingNote(EMPTY)).toMatch(/at least 20 answers/)
+  })
+
+  it('says when no model call is recorded', () => {
+    expect(providerSummary(EMPTY)).toBe('No model calls recorded yet.')
+    expect(
+      providerSummary({ ...EMPTY, llm: { n: 0, answered_by: {}, retried: 0, fell_back: 0 } }),
+    ).toBe('No model calls recorded yet.')
+  })
+
+  it('names the providers and counts retries and fallbacks', () => {
+    const text = providerSummary({
+      ...EMPTY,
+      llm: { n: 43, answered_by: { grok: 40, gemini: 3 }, retried: 5, fell_back: 2 },
+    })
+
+    expect(text).toBe(
+      'Answered by grok 40, gemini 3. 5 retried a provider and 2 fell back to the next one (over 43 answers).',
+    )
   })
 })

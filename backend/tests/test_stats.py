@@ -14,6 +14,11 @@ EMPTY_STATS = {
 }
 
 
+def old_keys(stats: dict) -> dict:
+    """The four keys that existed before ADR 0040; they must keep their meaning."""
+    return {key: stats[key] for key in EMPTY_STATS}
+
+
 def add_query(
     db: psycopg.Connection,
     latency_ms: int | None = None,
@@ -125,7 +130,7 @@ def test_stats_on_an_empty_database(client: TestClient) -> None:
     response = client.get("/api/stats")
 
     assert response.status_code == 200
-    assert response.json() == EMPTY_STATS
+    assert old_keys(response.json()) == EMPTY_STATS
 
 
 def test_stats_with_mixed_null_rows(client: TestClient, db: psycopg.Connection) -> None:
@@ -171,7 +176,7 @@ def test_rows_with_only_nulls_leave_the_averages_null(
 ) -> None:
     add_query(db)
 
-    assert client.get("/api/stats").json() == {**EMPTY_STATS, "count": 1}
+    assert old_keys(client.get("/api/stats").json()) == {**EMPTY_STATS, "count": 1}
 
 
 def test_feedback_shows_up_in_stats_after_a_real_ask(client: TestClient) -> None:
@@ -223,3 +228,90 @@ def test_both_endpoints_work_with_the_right_key(
     assert voted.status_code == 200
     assert stats.status_code == 200
     assert stats.json()["thumbs_up_rate"] == 1.0
+
+
+def add_timed(
+    db: psycopg.Connection,
+    ttft_ms: int | None,
+    provider: str | None = None,
+    attempts: int | None = None,
+    fell_back: bool | None = None,
+) -> None:
+    db.execute(
+        "INSERT INTO queries (question, latency_ms, ttft_ms, provider, llm_attempts,"
+        " llm_fallback) VALUES ('q', 1000, %s, %s, %s, %s)",
+        (ttft_ms, provider, attempts, fell_back),
+    )
+
+
+def test_below_twenty_samples_the_p95_is_withheld_and_marked_too_small(
+    client: TestClient, db: psycopg.Connection
+) -> None:
+    for value in range(100, 1300, 100):
+        add_timed(db, value)
+
+    stats = client.get("/api/stats").json()
+
+    assert stats["min_samples"] == 20
+    assert stats["timings"]["ttft"] == {
+        "n": 12,
+        "p50_ms": 650.0,
+        "p95_ms": None,
+        "max_ms": 1200,
+        "too_small": True,
+    }
+
+
+def test_from_twenty_samples_the_p95_is_shown(
+    client: TestClient, db: psycopg.Connection
+) -> None:
+    for value in range(100, 2100, 100):
+        add_timed(db, value)
+
+    ttft = client.get("/api/stats").json()["timings"]["ttft"]
+
+    assert ttft == {
+        "n": 20,
+        "p50_ms": 1050.0,
+        "p95_ms": 1905.0,
+        "max_ms": 2000,
+        "too_small": False,
+    }
+
+
+def test_rows_without_a_stage_are_not_counted_for_it(
+    client: TestClient, db: psycopg.Connection
+) -> None:
+    add_timed(db, 400)
+    add_timed(db, None)
+    add_query(db)
+
+    timings = client.get("/api/stats").json()["timings"]
+
+    assert timings["ttft"]["n"] == 1
+    assert timings["latency"]["n"] == 2
+    assert timings["rerank"] == {
+        "n": 0,
+        "p50_ms": None,
+        "p95_ms": None,
+        "max_ms": None,
+        "too_small": True,
+    }
+
+
+def test_the_stats_count_providers_retries_and_fallbacks(
+    client: TestClient, db: psycopg.Connection
+) -> None:
+    add_timed(db, 100, "grok", 1, False)
+    add_timed(db, 100, "grok", 2, False)
+    add_timed(db, 100, "gemini", 3, True)
+    add_timed(db, None)
+
+    llm = client.get("/api/stats").json()["llm"]
+
+    assert llm == {
+        "n": 3,
+        "answered_by": {"grok": 2, "gemini": 1},
+        "retried": 2,
+        "fell_back": 1,
+    }

@@ -35,11 +35,36 @@ export interface Source {
   score: number
 }
 
+/** One timing column over the answered questions (ADR 0040). */
+export interface Distribution {
+  /** How many answers have this timing. */
+  n: number
+  p50_ms: number | null
+  /** null when n is below the server's minimum: a p95 over a few answers is not a p95. */
+  p95_ms: number | null
+  max_ms: number | null
+  too_small: boolean
+}
+
+export type TimingKey = 'latency' | 'ttft' | 'embed' | 'retrieve' | 'rerank' | 'llm'
+
+export interface LlmStats {
+  /** Answers that have a recorded provider call. */
+  n: number
+  answered_by: Record<string, number>
+  retried: number
+  fell_back: number
+}
+
 export interface Stats {
   count: number
   median_latency_ms: number | null
   avg_top_score: number | null
   thumbs_up_rate: number | null
+  /** Absent on an older server. */
+  min_samples?: number
+  timings?: Partial<Record<TimingKey, Distribution>>
+  llm?: LlmStats
 }
 
 export type AskEvent =
