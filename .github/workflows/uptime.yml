@@ -1,0 +1,26 @@
+name: Uptime check
+
+on:
+  schedule:
+    - cron: "*/10 4-12 * * 1-5"
+  workflow_dispatch:
+
+permissions: {}
+
+jobs:
+  health:
+    name: GET /health returns 200
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    steps:
+      - name: Call /health
+        env:
+          API_URL: ${{ vars.UPTIME_URL }}
+        run: |
+          if [ -z "$API_URL" ]; then
+            echo "Set the repository variable UPTIME_URL to the API base URL."
+            exit 1
+          fi
+          code=$(curl --silent --show-error --max-time 90 --output /dev/null --write-out '%{http_code}' "${API_URL%/}/health" || true)
+          echo "GET /health returned HTTP ${code:-none}"
+          test "$code" = "200"

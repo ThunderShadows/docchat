@@ -59,6 +59,10 @@ jobs:
         run: |
           psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f migrations/002_hybrid_search.sql
           psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f migrations/002_hybrid_search.sql
+      - name: Apply the query-timings migration twice (it must be safe to repeat)
+        run: |
+          psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f migrations/003_query_timings.sql
+          psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f migrations/003_query_timings.sql
 
       - name: Lint
         run: ruff check .
