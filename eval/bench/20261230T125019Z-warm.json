@@ -1,0 +1,27 @@
+{
+  "mode": "warm",
+  "started_at": "2026-12-30T12:50:19+00:00",
+  "host": "docchat-1qjj.onrender.com",
+  "ran_inside_uptime_window": true,
+  "measured_from": "the machine that ran this script",
+  "first_request_ms": 44232,
+  "first_request_status": 200,
+  "health": {
+    "n": 20,
+    "errors": 0,
+    "p50_ms": 64,
+    "p95_ms": 75,
+    "min_ms": 57,
+    "max_ms": 311,
+    "too_small": false
+  },
+  "documents": {
+    "n": 20,
+    "errors": 0,
+    "p50_ms": 145,
+    "p95_ms": 221,
+    "min_ms": 115,
+    "max_ms": 243,
+    "too_small": false
+  }
+}
