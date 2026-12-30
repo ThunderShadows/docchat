@@ -55,6 +55,7 @@ from safety import (
     JUDGE_HTTP_TIMEOUT_SECONDS,
     JUDGE_NETWORK_TRIES,
     QUESTION_TIMEOUT_SECONDS,
+    RERANK_GAP_SECONDS,
     RETRY_EXTRA_ATTEMPTS,
     RETRY_WAIT_SECONDS,
     DocInfo,
@@ -69,12 +70,14 @@ from safety import (
     format_plan,
     load_documents,
     plan_run,
+    rerank_model_name,
 )
 from scoring import (
     REFUSAL_KINDS,
     REFUSAL_PHRASE,
     UNANSWERABLE_TYPES,
     QuestionResult,
+    percentile,
     refusal_kind,
     score_question,
     shown_lines,
@@ -94,6 +97,7 @@ from app.llm import (
     get_llm,
 )
 from app.prompts import format_sources
+from app.rerank import Reranker, get_reranker, retrieve_reranked
 from app.retrieval import RetrievalMode, retrieve
 
 EVAL_DIR = Path(__file__).resolve().parent
@@ -562,7 +566,22 @@ def _retrieved_entry(hit: Any, min_score: float) -> dict[str, Any]:
     }
     if getattr(hit, "rrf_score", None) is not None:
         entry["rrf_score"] = round(hit.rrf_score, 6)
+    if getattr(hit, "rerank_score", None) is not None:
+        entry["rerank_score"] = round(hit.rerank_score, 6)
     return entry
+
+
+def rerank_summary(records: Sequence[dict[str, Any]]) -> dict[str, Any]:
+    """Rerank calls, fallbacks and the time of the rerank step alone, from the question records."""
+    steps = [r["rerank"] for r in records if r.get("rerank", {}).get("called")]
+    millis = [step["seconds"] * 1000 for step in steps]
+    p50, p95 = percentile(millis, 50), percentile(millis, 95)
+    return {
+        "calls": len(steps),
+        "fallbacks": sum(1 for step in steps if step["fallback"]),
+        "p50_ms": None if p50 is None else round(p50),
+        "p95_ms": None if p95 is None else round(p95),
+    }
 
 
 @dataclass
@@ -666,6 +685,7 @@ def run_evaluation(
     retry_extra_attempts: int = RETRY_EXTRA_ATTEMPTS,
     retry_wait: float = RETRY_WAIT_SECONDS,
     sleep: Callable[[float], None] = time.sleep,
+    reranker: Reranker | None = None,
 ) -> RunOutcome:
     """Do the whole run and save it. The caller has already confirmed the plan.
 
@@ -682,6 +702,8 @@ def run_evaluation(
     retrieval_only = plan.retrieval_only
     if not retrieval_only and (llm is None or judge is None):
         raise SafetyError("a full run needs the answering model and the judge")
+    if (settings.reranker != "none") != (reranker is not None):
+        raise SafetyError("the reranker setting and the reranker object disagree")
     started = now()
     run_id = f"{started:%Y%m%dT%H%M%SZ}-{plan.label}"
     k, min_score = settings.retrieval_k, settings.retrieval_min_score
@@ -720,6 +742,8 @@ def run_evaluation(
             "metrics": summarize(first.results),
             "questions": first.records,
         }
+        if reranker is not None:
+            run["rerank"] = rerank_summary(first.records)
         if plan.runs > 1:
             run["extra_runs"] = [
                 {
@@ -802,16 +826,44 @@ def run_evaluation(
                 }
                 try:
                     with time_limit(question_timeout):
-                        everything = retrieve(
-                            conn,
-                            cached,
-                            question["q"],
-                            k=k,
-                            min_score=min_score if hybrid else None,
-                            mode=settings.retrieval_mode,
-                            candidates=settings.hybrid_candidates,
-                            rrf_k=settings.rrf_k,
-                        )
+                        if reranker is None:
+                            everything = retrieve(
+                                conn,
+                                cached,
+                                question["q"],
+                                k=k,
+                                min_score=min_score if hybrid else None,
+                                mode=settings.retrieval_mode,
+                                candidates=settings.hybrid_candidates,
+                                rrf_k=settings.rrf_k,
+                            )
+                        else:
+                            reranked = retrieve_reranked(
+                                conn,
+                                cached,
+                                question["q"],
+                                reranker,
+                                k=k,
+                                min_score=min_score,
+                                candidates=settings.rerank_candidates,
+                                timer=timer,
+                            )
+                            everything = reranked.hits
+                            record["rerank"] = {
+                                "called": reranked.called,
+                                "seconds": round(reranked.seconds, 4),
+                                "fallback": reranked.fallback,
+                            }
+                            if reranked.fallback is not None:
+                                stopped = {
+                                    "stage": "rerank",
+                                    "question_id": question["id"],
+                                    "message": (
+                                        "rerank fell back to cosine order: "
+                                        f"{reranked.fallback}"
+                                    ),
+                                }
+                                break
                         kept = [hit for hit in everything if hit.score >= min_score]
                         record["retrieved"] = [
                             _retrieved_entry(hit, min_score) for hit in everything
@@ -914,6 +966,8 @@ def run_evaluation(
                 )
                 write_run(snapshot(False, None, finished=False), runs_dir, None)
                 log(_progress_line(position, total, result))
+                if record.get("rerank", {}).get("called"):
+                    sleep(RERANK_GAP_SECONDS[settings.reranker])
     except KeyboardInterrupt:
         interrupted = {
             "stage": where["stage"],
@@ -949,6 +1003,11 @@ def _settings_block(
         "retrieval_mode": settings.retrieval_mode,
         "hybrid_candidates": settings.hybrid_candidates,
         "rrf_k": settings.rrf_k,
+        "reranker": settings.reranker,
+        "rerank_model": rerank_model_name(settings) or None,
+        "rerank_candidates": settings.rerank_candidates,
+        "rerank_timeout_seconds": settings.rerank_timeout_seconds,
+        "rerank_gap_seconds": RERANK_GAP_SECONDS.get(settings.reranker),
         "embedding_model": settings.embedding_model,
         "embedding_dim": settings.embedding_dim,
         "answer_model": None if plan.retrieval_only else settings.gemini_chat_model,
@@ -1058,6 +1117,17 @@ def format_summary(run: dict[str, Any]) -> str:
             f"  latency            p50 {metrics['p50_latency_ms']} ms, "
             f"p95 {metrics['p95_latency_ms']} ms"
         )
+    if "rerank" in run:
+        step = run["rerank"]
+        timing = (
+            "no calls"
+            if step["p50_ms"] is None
+            else f"p50 {step['p50_ms']} ms, p95 {step['p95_ms']} ms"
+        )
+        lines.append(
+            f"  rerank step        {step['calls']} calls, {step['fallbacks']} fallbacks, "
+            f"{timing}"
+        )
     if "stability" in run:
         lines.append(
             f"  stability over {run['runs_finished']} of {run['runs_planned']} runs "
@@ -1070,8 +1140,9 @@ def format_summary(run: dict[str, Any]) -> str:
                 )
     if not run["complete"]:
         stop = run["stopped"]
+        why = "rerank fallback" if stop["stage"] == "rerank" else "rate limit"
         lines.append(
-            f"  stopped at {stop['stage']} (rate limit): "
+            f"  stopped at {stop['stage']} ({why}): "
             f"the numbers above cover only the {total} finished questions"
         )
     return "\n".join(lines)
@@ -1103,6 +1174,12 @@ def build_parser() -> argparse.ArgumentParser:
         choices=("vector", "hybrid"),
         default="vector",
         help="vector (default) or hybrid: vector + full-text search fused with RRF",
+    )
+    parser.add_argument(
+        "--reranker",
+        choices=("none", "jina", "cohere"),
+        default="none",
+        help="none (default), jina or cohere: rerank the nearest chunks (retrieval-only)",
     )
     parser.add_argument(
         "--golden",
@@ -1304,6 +1381,7 @@ def main(
     make_embedder: Callable[[Settings], Embedder] = get_embedder,
     make_llm: Callable[[Settings], Llm] = get_llm,
     make_judge: Callable[[Settings], Judge] = _default_judge,
+    make_reranker: Callable[[Settings], Reranker | None] = get_reranker,
     connect: Callable[[str], Any] = connect_eval_db,
     ask: Callable[[str], str] = input,
     interactive: bool | None = None,
@@ -1336,7 +1414,11 @@ def main(
     try:
         base = base_settings or Settings()
         settings = build_eval_settings(
-            base, args.chunk_size, args.min_score, retrieval_mode=args.retrieval_mode
+            base,
+            args.chunk_size,
+            args.min_score,
+            retrieval_mode=args.retrieval_mode,
+            reranker=args.reranker,
         )
         documents = documents_loader()
         golden = load_golden(
@@ -1383,6 +1465,7 @@ def main(
             pacer = ChatPacer(sleep=sleep, clock=clock)
             llm = PacedLlm(built, pacer)
             judge = PacedJudge(make_judge(settings), pacer)
+        reranker = make_reranker(settings)
         conn = connect(settings.database_url)
     except SafetyError as error:
         print(f"Refused: {error}", file=sys.stderr)
@@ -1406,6 +1489,7 @@ def main(
             retry_extra_attempts=plan.retry_attempts,
             retry_wait=plan.retry_wait,
             sleep=sleep,
+            reranker=reranker,
         )
     finally:
         conn.close()
