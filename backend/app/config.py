@@ -32,6 +32,14 @@ class Settings(BaseSettings):
     hybrid_candidates: int = Field(default=20, ge=1)
     rrf_k: int = Field(default=60, ge=1)
 
+    reranker: Literal["none", "jina", "cohere"] = "none"
+    jina_api_key: str = ""
+    jina_rerank_model: str = "jina-reranker-v3.5"
+    cohere_api_key: str = ""
+    cohere_rerank_model: str = "rerank-v3.5"
+    rerank_candidates: int = Field(default=20, ge=1)
+    rerank_timeout_seconds: float = Field(default=3.0, gt=0)
+
     llm: Literal["chain", "fake"] = "chain"
     llm_chain: str = "grok,gemini"
     grok_api_key: str = Field(
@@ -47,6 +55,20 @@ class Settings(BaseSettings):
     def _require_key_for_gemini(self) -> Self:
         if self.embedder == "gemini" and not self.gemini_api_key:
             raise ValueError("GEMINI_API_KEY is required when EMBEDDER=gemini")
+        return self
+
+    @model_validator(mode="after")
+    def _check_reranker(self) -> Self:
+        if self.reranker == "none":
+            return self
+        if self.reranker == "jina" and not self.jina_api_key:
+            raise ValueError("JINA_API_KEY is required when RERANKER=jina")
+        if self.reranker == "cohere" and not self.cohere_api_key:
+            raise ValueError("COHERE_API_KEY is required when RERANKER=cohere")
+        if self.retrieval_mode != "vector":
+            raise ValueError("a reranker needs RETRIEVAL_MODE=vector (ADR 0039)")
+        if self.rerank_candidates < self.retrieval_k:
+            raise ValueError("RERANK_CANDIDATES must be at least RETRIEVAL_K")
         return self
 
     @property

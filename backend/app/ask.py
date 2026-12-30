@@ -10,6 +10,7 @@ import psycopg
 from app.embeddings import Embedder
 from app.llm import Llm, LlmUnavailableError
 from app.prompts import NO_ANSWER_MESSAGE, build_prompt
+from app.rerank import Reranker, retrieve_reranked
 from app.retrieval import Hit, RetrievalMode, retrieve
 
 logger = logging.getLogger(__name__)
@@ -64,7 +65,7 @@ class AskStream:
         self._hits = hits
         self._first = first
         self._rest = rest
-        self._top_score = hits[0].score if hits else None
+        self._top_score = _best_score(hits)
 
     def _finish(self, parts: list[str]) -> int:
         """Write the answer so far, the latency and the best score to the row."""
@@ -117,6 +118,11 @@ class AskStream:
         )
 
 
+def _best_score(hits: list[Hit]) -> float | None:
+    """The highest raw cosine among the hits; a reranker can put another chunk first."""
+    return max((hit.score for hit in hits), default=None)
+
+
 def _elapsed_ms(started: float) -> int:
     return round((time.perf_counter() - started) * 1000)
 
@@ -145,6 +151,8 @@ def start_ask(
     mode: RetrievalMode = "vector",
     candidates: int = 20,
     rrf_k: int = 60,
+    reranker: Reranker | None = None,
+    rerank_candidates: int = 20,
 ) -> AskStream:
     """Do everything that can fail before the first byte is sent.
 
@@ -153,16 +161,27 @@ def start_ask(
     those into HTTP errors. Once this returns, failures become `error` events.
     """
     started = time.perf_counter()
-    hits = retrieve(
-        conn,
-        embedder,
-        question,
-        k=k,
-        min_score=min_score,
-        mode=mode,
-        candidates=candidates,
-        rrf_k=rrf_k,
-    )
+    if reranker is None:
+        hits = retrieve(
+            conn,
+            embedder,
+            question,
+            k=k,
+            min_score=min_score,
+            mode=mode,
+            candidates=candidates,
+            rrf_k=rrf_k,
+        )
+    else:
+        hits = retrieve_reranked(
+            conn,
+            embedder,
+            question,
+            reranker,
+            k=k,
+            min_score=min_score,
+            candidates=rerank_candidates,
+        ).hits
 
     row = conn.execute(
         "INSERT INTO queries (question) VALUES (%s) RETURNING id", (question,)
@@ -177,6 +196,6 @@ def start_ask(
             rest = iter(llm.stream(system, user))
             first = next(rest, None)
         except LlmUnavailableError:
-            _update_row(conn, query_id, None, _elapsed_ms(started), hits[0].score)
+            _update_row(conn, query_id, None, _elapsed_ms(started), _best_score(hits))
             raise
     return AskStream(conn, query_id, started, hits, first, rest)
