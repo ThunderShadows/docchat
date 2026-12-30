@@ -1,0 +1,27 @@
+{
+  "mode": "cold",
+  "started_at": "2026-12-30T17:13:46+00:00",
+  "host": "docchat-1qjj.onrender.com",
+  "ran_inside_uptime_window": false,
+  "measured_from": "the machine that ran this script",
+  "idle_minutes": 0.0,
+  "cold_request_ms": 43492,
+  "cold_request_status": 200,
+  "cold_request_error": null,
+  "warm_after": {
+    "n": 5,
+    "errors": 0,
+    "p50_ms": 60,
+    "p95_ms": null,
+    "min_ms": 56,
+    "max_ms": 78,
+    "too_small": true
+  },
+  "warm_after_ms": [
+    78,
+    70,
+    57,
+    60,
+    56
+  ]
+}
