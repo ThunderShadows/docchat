@@ -5,7 +5,6 @@ on:
     branches: [main]
   pull_request:
 
-# A new push to the same branch or pull request cancels the older run.
 concurrency:
   group: ci-${{ github.ref }}
   cancel-in-progress: true
@@ -20,8 +19,6 @@ jobs:
     timeout-minutes: 10
     services:
       db:
-        # The same image as docker-compose.yml. The values below are throwaway CI defaults
-        # (the same as .env.example), not secrets.
         image: pgvector/pgvector:0.8.7-pg18
         env:
           POSTGRES_USER: docchat
@@ -35,8 +32,6 @@ jobs:
           --health-timeout 3s
           --health-retries 10
     env:
-      # Port 5433 matches the default the tests use locally. The tests never call the
-      # network: they use the fake embedder and fake model, so no API key is needed.
       DATABASE_URL: postgresql://docchat:docchat@localhost:5433/docchat
     defaults:
       run:
@@ -79,8 +74,6 @@ jobs:
     timeout-minutes: 10
     services:
       db:
-        # Same image and throwaway CI values as the backend job. The eval tests create their
-        # own scratch database (docchat_eval) on it.
         image: pgvector/pgvector:0.8.7-pg18
         env:
           POSTGRES_USER: docchat
@@ -94,7 +87,6 @@ jobs:
           --health-timeout 3s
           --health-retries 10
     env:
-      # No API key is set anywhere in this job and no test or script here calls the network.
       DATABASE_URL: postgresql://docchat:docchat@localhost:5433/docchat
     steps:
       - uses: actions/checkout@v7
@@ -112,7 +104,6 @@ jobs:
           python -m pip install -r backend/requirements-dev.txt
           python -m pip install -r eval/requirements.txt
 
-      # Ruff runs from backend/ exactly as it does locally, so CI and a local run agree.
       - name: Lint
         working-directory: backend
         run: ruff check ../eval
@@ -124,8 +115,6 @@ jobs:
       - name: Test
         run: python -m pytest eval/tests
 
-      # Compares the committed baseline run with the committed last run. It reads files only,
-      # so it cannot catch a code regression that nobody ran the evaluation for.
       - name: Regression gate
         run: python eval/check_gate.py
 

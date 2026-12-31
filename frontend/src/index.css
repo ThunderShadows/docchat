@@ -1,4 +1,3 @@
-/* Design tokens. Grayscale like the wireframes; near-black is the accent. */
 :root {
   --color-bg: #ffffff;
   --color-surface: #f6f6f7;
@@ -82,7 +81,6 @@ pre {
   outline-offset: 2px;
 }
 
-/* Buttons */
 .button {
   display: inline-flex;
   align-items: center;
@@ -126,7 +124,6 @@ pre {
   font-size: 0.9rem;
 }
 
-/* Brand */
 .brand {
   display: inline-flex;
   align-items: center;
@@ -145,7 +142,6 @@ pre {
   background: var(--color-bubble);
 }
 
-/* In-app header */
 .app-header {
   display: flex;
   flex-wrap: wrap;
@@ -198,7 +194,6 @@ pre {
   text-align: center;
 }
 
-/* Landing header */
 .site-header {
   position: relative;
   display: flex;
@@ -240,7 +235,6 @@ pre {
   cursor: pointer;
 }
 
-/* Landing page */
 .landing {
   max-width: var(--landing-width);
   margin: 0 auto;
@@ -313,7 +307,6 @@ pre {
   gap: var(--space-3);
 }
 
-/* Preview card */
 .preview {
   padding: var(--space-3);
   border: 1px solid var(--color-border-strong);
@@ -413,7 +406,6 @@ pre {
   opacity: 0.7;
 }
 
-/* Feature cards */
 .features {
   display: grid;
   grid-template-columns: repeat(4, 1fr);
@@ -445,7 +437,6 @@ pre {
   font-style: italic;
 }
 
-/* Built with + footer */
 .built-with {
   padding: var(--space-3) 0 var(--space-5);
   text-align: center;
@@ -498,7 +489,6 @@ pre {
   gap: var(--space-4);
 }
 
-/* Tablet and phone */
 @media (max-width: 900px) {
   .hero {
     grid-template-columns: 1fr;
@@ -563,7 +553,6 @@ pre {
   }
 }
 
-/* Documents screen */
 .documents-layout {
   display: grid;
   grid-template-columns: minmax(280px, 1fr) minmax(0, 2fr);
@@ -802,7 +791,7 @@ th {
 
 @media (max-width: 900px) {
   .documents-layout {
-    grid-template-columns: minmax(0, 1fr); /* a wide table must scroll, not stretch the page */
+    grid-template-columns: minmax(0, 1fr);
   }
 
   .app-header {
@@ -819,7 +808,6 @@ th {
   }
 }
 
-/* Chat screen */
 .chat-layout {
   display: grid;
   grid-template-columns: minmax(0, 1fr) 340px;
@@ -1004,7 +992,7 @@ th {
   }
 
   .sources {
-    position: static; /* stacks under the conversation */
+    position: static;
   }
 
   .composer-row {
@@ -1012,7 +1000,6 @@ th {
   }
 }
 
-/* Stats screen */
 .stats-head {
   display: flex;
   align-items: center;
