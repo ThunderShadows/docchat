@@ -1,0 +1,281 @@
+{
+  "run_id": "20261229T181301Z-vector-cohere-54",
+  "label": "vector-cohere-54",
+  "started_at": "2026-12-29T18:13:01Z",
+  "finished_at": "2026-12-29T18:15:38Z",
+  "complete": false,
+  "stopped": {
+    "stage": "rerank",
+    "question_id": 3,
+    "message": "rerank fell back to cosine order: timeout"
+  },
+  "settings": {
+    "mode": "retrieval_only",
+    "runs": 1,
+    "chunk_size": 800,
+    "chunk_overlap": 100,
+    "retrieval_k": 5,
+    "retrieval_min_score": 0.55,
+    "retrieval_mode": "vector",
+    "hybrid_candidates": 20,
+    "rrf_k": 60,
+    "reranker": "cohere",
+    "rerank_model": "rerank-v3.5",
+    "rerank_candidates": 20,
+    "rerank_timeout_seconds": 10.0,
+    "rerank_gap_seconds": 6.5,
+    "embedding_model": "gemini-embedding-001",
+    "embedding_dim": 768,
+    "answer_model": null,
+    "answer_temperature": "provider default (not set)",
+    "judge_model": null,
+    "judge_temperature": 0,
+    "refusal_rule": "the fixed message, or a sentence matching \"could not find ... in the (provided) documents\"; retrieval-only: nothing at or above the minimum score",
+    "database": "docchat_eval on localhost:5433",
+    "question_timeout_seconds": 120,
+    "ingest_timeout_seconds": 900,
+    "retry_extra_attempts": 2,
+    "retry_wait_seconds": 15,
+    "score_note": "raw cosine similarity (1 - distance); 'kept' = at or above the minimum score"
+  },
+  "dataset": {
+    "file": "golden.jsonl",
+    "questions": 54,
+    "sha256": "bad85766b6acf0ccad8ce51d2f577fccdb89f86f9d6efb1a4904d38d80ce5d97",
+    "documents": [
+      {
+        "name": "pep-0008.txt",
+        "sha256": "6028935c6cb2c674d5f4d512c7ba6ce2923713b1c47ce1a78adc690db817fc5d",
+        "chunks": 79
+      },
+      {
+        "name": "rfc3339.pdf",
+        "sha256": "c54aaadd10c8591729a5f8a4ed20c3710a5dccd6b487cc960373e26b502fc9c0",
+        "chunks": 56
+      }
+    ]
+  },
+  "calls": {
+    "query_embeddings": 3,
+    "answers": 0,
+    "judge": 0
+  },
+  "metrics": {
+    "questions": 2,
+    "answerable_questions": 2,
+    "hits": 2,
+    "hit_rate_at_5": 1.0,
+    "mrr_at_5": 1.0,
+    "ndcg_at_5": 1.0,
+    "evidence_found": 2,
+    "must_include_ok": 0,
+    "must_include_rate": null,
+    "faithful_yes": 0,
+    "faithful_no": 0,
+    "unparsed": 0,
+    "idk": 0,
+    "errors": 0,
+    "answerable_errors": 0,
+    "total_errors": 0,
+    "faithfulness": null,
+    "false_refusals": 0,
+    "false_refusal_rate": 0.0,
+    "refusal_matches": {
+      "answerable": {
+        "message": 0,
+        "phrase": 0,
+        "threshold": 0
+      },
+      "unanswerable": {
+        "message": 0,
+        "phrase": 0,
+        "threshold": 0
+      }
+    },
+    "unanswerable_questions": 0,
+    "unanswerable_errors": 0,
+    "refused": 0,
+    "corrected": 0,
+    "corrected_uncited": 0,
+    "refusal_accuracy": null,
+    "refusal_only_accuracy": null,
+    "fabrication_rate": null,
+    "refusal_by_type": {
+      "out_of_corpus": {
+        "questions": 0,
+        "scored": 0,
+        "refused": 0,
+        "corrected": 0,
+        "refusal_accuracy": null
+      },
+      "near_miss": {
+        "questions": 0,
+        "scored": 0,
+        "refused": 0,
+        "corrected": 0,
+        "refusal_accuracy": null
+      },
+      "false_premise": {
+        "questions": 0,
+        "scored": 0,
+        "refused": 0,
+        "corrected": 0,
+        "refusal_accuracy": null
+      }
+    },
+    "p50_latency_ms": 1180,
+    "p95_latency_ms": 1367
+  },
+  "questions": [
+    {
+      "id": 1,
+      "q": "What is the maximum line length PEP 8 sets for code?",
+      "rerank": {
+        "called": true,
+        "seconds": 0.9192,
+        "fallback": null
+      },
+      "retrieved": [
+        {
+          "document": "pep-0008.txt",
+          "page": 1,
+          "score": 0.703548,
+          "kept": true,
+          "snippet": "Python disallows mixing tabs and spaces for indentation.\n\n\nMaximum Line Length\n-------------------\n\nLimit all lines to a maximum of 79 characters.\n\nFor flowing long blocks of text with fewer structura",
+          "rerank_score": 0.43583
+        },
+        {
+          "document": "pep-0008.txt",
+          "page": 1,
+          "score": 0.73728,
+          "kept": true,
+          "snippet": "The default wrapping in most tools disrupts the visual structure of the\ncode, making it more difficult to understand. The limits are chosen to\navoid wrapping in editors with the window width set to 80",
+          "rerank_score": 0.358443
+        },
+        {
+          "document": "pep-0008.txt",
+          "page": 1,
+          "score": 0.664761,
+          "kept": true,
+          "snippet": "PEP: 8\nTitle: Style Guide for Python Code\nAuthor: Guido van Rossum <guido@python.org>,\n        Barry Warsaw <barry@python.org>,\n        Alyssa Coghlan <ncoghlan@gmail.com>\nStatus: Active\nType: Process",
+          "rerank_score": 0.157694
+        },
+        {
+          "document": "pep-0008.txt",
+          "page": 1,
+          "score": 0.670004,
+          "kept": true,
+          "snippet": ".. code-block::\n   :class: good\n\n   my_list = [\n       1, 2, 3,\n       4, 5, 6,\n       ]\n   result = some_function_that_takes_arguments(\n       'a', 'b', 'c',\n       'd', 'e', 'f',\n       )\n\nor it may",
+          "rerank_score": 0.142817
+        },
+        {
+          "document": "pep-0008.txt",
+          "page": 1,
+          "score": 0.644996,
+          "kept": true,
+          "snippet": "(See the previous discussion on `multiline if-statements`_ for further\nthoughts on the indentation of such multiline ``with``-statements.)\n\nAnother such case is with ``assert`` statements.\n\nMake sure ",
+          "rerank_score": 0.132324
+        }
+      ],
+      "context": "[1] (pep-0008.txt p.1) Python disallows mixing tabs and spaces for indentation.\n\n\nMaximum Line Length\n-------------------\n\nLimit all lines to a maximum of 79 characters.\n\nFor flowing long blocks of text with fewer structural restrictions\n(docstrings or comments), the line length should be limited to 72\ncharacters.\n\nLimiting the required editor window width makes it possible to have\nseveral files open side by side, and works well when using code\nreview tools that present the two versions in adjacent columns.\n\n[2] (pep-0008.txt p.1) The default wrapping in most tools disrupts the visual structure of the\ncode, making it more difficult to understand. The limits are chosen to\navoid wrapping in editors with the window width set to 80, even\nif the tool places a marker glyph in the final column when wrapping\nlines. Some web based tools may not offer dynamic line wrapping at all.\n\nSome teams strongly prefer a longer line length.  For code maintained\nexclusively or primarily by a team that can reach agreement on this\nissue, it is okay to increase the line length limit up to 99 characters,\nprovided that comments and docstrings are still wrapped at 72\ncharacters.\n\nThe Python standard library is conservative and requires limiting\nlines to 79 characters (and docstrings/comments to 72).\n\n[3] (pep-0008.txt p.1) PEP: 8\nTitle: Style Guide for Python Code\nAuthor: Guido van Rossum <guido@python.org>,\n        Barry Warsaw <barry@python.org>,\n        Alyssa Coghlan <ncoghlan@gmail.com>\nStatus: Active\nType: Process\nCreated: 05-Jul-2001\nPost-History: 05-Jul-2001, 01-Aug-2013\n\n\nIntroduction\n============\n\nThis document gives coding conventions for the Python code comprising\nthe standard library in the main Python distribution.  Please see the\ncompanion informational PEP describing :pep:`style guidelines for the C code\nin the C implementation of Python <7>`.\n\nThis document and :pep:`257` (Docstring Conventions) were adapted from\nGuido's original Python Style Guide essay, with some additions from\nBarry's style guide [2]_.\n\n[4] (pep-0008.txt p.1) .. code-block::\n   :class: good\n\n   my_list = [\n       1, 2, 3,\n       4, 5, 6,\n       ]\n   result = some_function_that_takes_arguments(\n       'a', 'b', 'c',\n       'd', 'e', 'f',\n       )\n\nor it may be lined up under the first character of the line that\nstarts the multiline construct, as in:\n\n.. code-block::\n   :class: good\n\n   my_list = [\n       1, 2, 3,\n       4, 5, 6,\n   ]\n   result = some_function_that_takes_arguments(\n       'a', 'b', 'c',\n       'd', 'e', 'f',\n   )\n\nTabs or Spaces?\n---------------\n\nSpaces are the preferred indentation method.\n\nTabs should be used solely to remain consistent with code that is\nalready indented with tabs.\n\nPython disallows mixing tabs and spaces for indentation.\n\n\nMaximum Line Length\n-------------------\n\n[5] (pep-0008.txt p.1) (See the previous discussion on `multiline if-statements`_ for further\nthoughts on the indentation of such multiline ``with``-statements.)\n\nAnother such case is with ``assert`` statements.\n\nMake sure to indent the continued line appropriately.\n\n\n.. _`pep8-operator-linebreak`:\n\nShould a Line Break Before or After a Binary Operator?\n------------------------------------------------------\n\nFor decades the recommended style was to break after binary operators.\nBut this can hurt readability in two ways: the operators tend to get\nscattered across different columns on the screen, and each operator is\nmoved away from its operand and onto the previous line.  Here, the eye\nhas to do extra work to tell which items are added and which are\nsubtracted:\n\n.. code-block::\n   :class: bad",
+      "answerable": true,
+      "answer": null,
+      "judge_raw": null,
+      "idk": false,
+      "refusal": null,
+      "faithful": null,
+      "error": null,
+      "attempts": {
+        "answer": 0,
+        "judge": 0
+      },
+      "latency_ms": 1367,
+      "expected_doc": "pep-0008.txt",
+      "expected_page": null,
+      "hit": true,
+      "evidence_found": true,
+      "must_include_ok": false,
+      "reciprocal_rank": 1.0,
+      "ndcg": 1.0,
+      "relevant_chunks": 1
+    },
+    {
+      "id": 2,
+      "q": "What shorter line-length limit applies to docstrings and comments?",
+      "rerank": {
+        "called": true,
+        "seconds": 0.7162,
+        "fallback": null
+      },
+      "retrieved": [
+        {
+          "document": "pep-0008.txt",
+          "page": 1,
+          "score": 0.701147,
+          "kept": true,
+          "snippet": "Python disallows mixing tabs and spaces for indentation.\n\n\nMaximum Line Length\n-------------------\n\nLimit all lines to a maximum of 79 characters.\n\nFor flowing long blocks of text with fewer structura",
+          "rerank_score": 0.824589
+        },
+        {
+          "document": "pep-0008.txt",
+          "page": 1,
+          "score": 0.752555,
+          "kept": true,
+          "snippet": "The default wrapping in most tools disrupts the visual structure of the\ncode, making it more difficult to understand. The limits are chosen to\navoid wrapping in editors with the window width set to 80",
+          "rerank_score": 0.818404
+        },
+        {
+          "document": "pep-0008.txt",
+          "page": 1,
+          "score": 0.732587,
+          "kept": true,
+          "snippet": "Inline Comments\n---------------\n\nUse inline comments sparingly.\n\nAn inline comment is a comment on the same line as a statement.\nInline comments should be separated by at least two spaces from the\nsta",
+          "rerank_score": 0.260691
+        },
+        {
+          "document": "pep-0008.txt",
+          "page": 1,
+          "score": 0.694877,
+          "kept": true,
+          "snippet": "- Write docstrings for all public modules, functions, classes, and\n  methods.  Docstrings are not necessary for non-public methods, but\n  you should have a comment that describes what the method does.",
+          "rerank_score": 0.207456
+        },
+        {
+          "document": "pep-0008.txt",
+          "page": 1,
+          "score": 0.688459,
+          "kept": true,
+          "snippet": "Ensure that your comments are clear and easily understandable to other\nspeakers of the language you are writing in.\n\nPython coders from non-English speaking countries: please write your\ncomments in En",
+          "rerank_score": 0.089813
+        }
+      ],
+      "context": "[1] (pep-0008.txt p.1) Python disallows mixing tabs and spaces for indentation.\n\n\nMaximum Line Length\n-------------------\n\nLimit all lines to a maximum of 79 characters.\n\nFor flowing long blocks of text with fewer structural restrictions\n(docstrings or comments), the line length should be limited to 72\ncharacters.\n\nLimiting the required editor window width makes it possible to have\nseveral files open side by side, and works well when using code\nreview tools that present the two versions in adjacent columns.\n\n[2] (pep-0008.txt p.1) The default wrapping in most tools disrupts the visual structure of the\ncode, making it more difficult to understand. The limits are chosen to\navoid wrapping in editors with the window width set to 80, even\nif the tool places a marker glyph in the final column when wrapping\nlines. Some web based tools may not offer dynamic line wrapping at all.\n\nSome teams strongly prefer a longer line length.  For code maintained\nexclusively or primarily by a team that can reach agreement on this\nissue, it is okay to increase the line length limit up to 99 characters,\nprovided that comments and docstrings are still wrapped at 72\ncharacters.\n\nThe Python standard library is conservative and requires limiting\nlines to 79 characters (and docstrings/comments to 72).\n\n[3] (pep-0008.txt p.1) Inline Comments\n---------------\n\nUse inline comments sparingly.\n\nAn inline comment is a comment on the same line as a statement.\nInline comments should be separated by at least two spaces from the\nstatement.  They should start with a # and a single space.\n\nInline comments are unnecessary and in fact distracting if they state\nthe obvious.  Don't do this:\n\n.. code-block::\n   :class: bad\n\n   x = x + 1                 # Increment x\n\nBut sometimes, this is useful:\n\n.. code-block::\n   :class: good\n\n   x = x + 1                 # Compensate for border\n\nDocumentation Strings\n---------------------\n\nConventions for writing good documentation strings\n(a.k.a. \"docstrings\") are immortalized in :pep:`257`.\n\n[4] (pep-0008.txt p.1) - Write docstrings for all public modules, functions, classes, and\n  methods.  Docstrings are not necessary for non-public methods, but\n  you should have a comment that describes what the method does.  This\n  comment should appear after the ``def`` line.\n\n- :pep:`257` describes good docstring conventions.  Note that most\n  importantly, the ``\"\"\"`` that ends a multiline docstring should be\n  on a line by itself:\n\n  .. code-block::\n     :class: good\n\n\n     \"\"\"Return a foobang\n\n     Optional plotz says to frobnicate the bizbaz first.\n     \"\"\"\n\n- For one liner docstrings, please keep the closing ``\"\"\"`` on\n  the same line:\n\n  .. code-block::\n     :class: good\n\n     \"\"\"Return an ex-parrot.\"\"\"\n\n\nNaming Conventions\n==================\n\n[5] (pep-0008.txt p.1) Ensure that your comments are clear and easily understandable to other\nspeakers of the language you are writing in.\n\nPython coders from non-English speaking countries: please write your\ncomments in English, unless you are 120% sure that the code will never\nbe read by people who don't speak your language.\n\nBlock Comments\n--------------\n\nBlock comments generally apply to some (or all) code that follows\nthem, and are indented to the same level as that code.  Each line of a\nblock comment starts with a ``#`` and a single space (unless it is\nindented text inside the comment).\n\nParagraphs inside a block comment are separated by a line containing a\nsingle ``#``.\n\nInline Comments\n---------------\n\nUse inline comments sparingly.",
+      "answerable": true,
+      "answer": null,
+      "judge_raw": null,
+      "idk": false,
+      "refusal": null,
+      "faithful": null,
+      "error": null,
+      "attempts": {
+        "answer": 0,
+        "judge": 0
+      },
+      "latency_ms": 1180,
+      "expected_doc": "pep-0008.txt",
+      "expected_page": null,
+      "hit": true,
+      "evidence_found": true,
+      "must_include_ok": false,
+      "reciprocal_rank": 1.0,
+      "ndcg": 1.0,
+      "relevant_chunks": 1
+    }
+  ],
+  "rerank": {
+    "calls": 2,
+    "fallbacks": 0,
+    "p50_ms": 716,
+    "p95_ms": 919
+  }
+}
