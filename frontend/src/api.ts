@@ -131,18 +131,14 @@ function baseUrl(): string {
 
 async function errorFrom(response: Response): Promise<ApiError> {
   let message = `Request failed (${response.status}).`
-  try {
-    const body: unknown = await response.json()
-    if (
-      typeof body === 'object' &&
-      body !== null &&
-      'detail' in body &&
-      typeof body.detail === 'string'
-    ) {
-      message = body.detail
-    }
-  } catch {
-    // Not JSON: keep the generic message.
+  const body: unknown = await response.json().catch(() => null)
+  if (
+    typeof body === 'object' &&
+    body !== null &&
+    'detail' in body &&
+    typeof body.detail === 'string'
+  ) {
+    message = body.detail
   }
   return new ApiError(response.status, message)
 }

@@ -1,9 +1,3 @@
--- 003_query_timings.sql: per-stage timings, the provider and the attempts for each question (ADR 0040).
--- Additive only: every column is nullable, and rows from before this migration keep NULLs.
--- latency_ms (001) stays the total. ttft_ms is measured at the server, at the first token.
--- Safe to run more than once.
--- Run: docker compose exec -T db psql -U docchat -d docchat < backend/migrations/003_query_timings.sql
-
 BEGIN;
 
 ALTER TABLE queries
